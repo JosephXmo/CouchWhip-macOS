@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE dictionary SYSTEM "file://localhost/System/Library/DTDs/sdef.dtd">
+<dictionary title="RemoCon">
+    <suite name="RemoCon Suite" code="RmCn" description="Inspect the RemoCon background service.">
+        <command name="check agent status" code="RmCnaSts" description="Get the registration status of the RemoCon LaunchAgent.">
+            <cocoa class="RemoConAgentStatusCommand"/>
+            <result type="text" description="One of disabled, enabled, requires approval, unavailable, or unknown."/>
+        </command>
+    </suite>
+</dictionary>
