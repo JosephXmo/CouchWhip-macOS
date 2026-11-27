@@ -22,7 +22,9 @@ struct ContentView: View {
                 case .enabled:
                     Button("Disable") { updateRegistration(enable: false) }
                         .disabled(isRequestPending)
-                    Button("Run simulation") { requestSimulation() }
+                    Button("Run simulation") { requestTest(dummy: false) }
+                        .disabled(isRequestPending)
+                    Button("Test Dummy Remote") { requestTest(dummy: true) }
                         .disabled(isRequestPending)
                 case .requiresApproval:
                     Button("Open Login Items") { SMAppService.openSystemSettingsLoginItems() }
@@ -68,7 +70,7 @@ struct ContentView: View {
         status = agent.status
     }
 
-    private func requestSimulation() {
+    private func requestTest(dummy: Bool) {
         isRequestPending = true
         details = ""
         let connection = NSXPCConnection(machServiceName: AgentEndpoint.machServiceName)
@@ -92,8 +94,14 @@ struct ContentView: View {
             return
         }
         proxy.status { version, pid in
-            guard version == AgentEndpoint.protocolVersion else {
+            guard version == AgentEndpoint.protocolVersion || (!dummy && version == 1) else {
                 finish("The background service uses an incompatible protocol version.")
+                return
+            }
+            if dummy {
+                proxy.testDummyRemote { result, error in
+                    finish(error ?? result ?? "Empty reply from the background service.")
+                }
                 return
             }
             proxy.runSimulation { downs, ups, samples, error in

@@ -4,6 +4,8 @@
 <dict>
     <key>CFBundleIdentifier</key>
     <string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+    <key>LSBackgroundOnly</key>
+    <true/>
     <key>CFBundleName</key>
     <string>$(PRODUCT_NAME)</string>
     <key>NSBluetoothAlwaysUsageDescription</key>

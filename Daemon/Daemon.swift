@@ -6,6 +6,13 @@ final class Daemon: NSObject, RemoConAgentProtocol {
         reply(AgentEndpoint.protocolVersion, ProcessInfo.processInfo.processIdentifier)
     }
 
+    func testDummyRemote(reply: @escaping (String?, String?) -> Void) {
+        Task {
+            do { reply(try await RemoteProviderHost.runDummy(), nil) }
+            catch { reply(nil, error.localizedDescription) }
+        }
+    }
+
     func runSimulation(reply: @escaping (Int, Int, Int, String?) -> Void) {
         Task {
             do {

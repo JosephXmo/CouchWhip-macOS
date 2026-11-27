@@ -9,6 +9,11 @@
 			<key>orderHint</key>
 			<integer>1</integer>
 		</dict>
+		<key>DummyRemote.xcscheme_^#shared#^_</key>
+		<dict>
+			<key>orderHint</key>
+			<integer>2</integer>
+		</dict>
 		<key>RemoCon-macOS.xcscheme_^#shared#^_</key>
 		<dict>
 			<key>orderHint</key>
@@ -17,12 +22,22 @@
 		<key>RemoConCore.xcscheme_^#shared#^_</key>
 		<dict>
 			<key>orderHint</key>
-			<integer>2</integer>
+			<integer>3</integer>
 		</dict>
 	</dict>
 	<key>SuppressBuildableAutocreation</key>
 	<dict>
 		<key>8157D51B30B96E04009F0F46</key>
+		<dict>
+			<key>primary</key>
+			<true/>
+		</dict>
+		<key>8157D56F30B97D85009F0F46</key>
+		<dict>
+			<key>primary</key>
+			<true/>
+		</dict>
+		<key>FA88DB48945A4A1CB9F23B7E</key>
 		<dict>
 			<key>primary</key>
 			<true/>

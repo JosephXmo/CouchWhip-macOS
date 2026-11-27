@@ -15,6 +15,20 @@ final class ServiceDelegate: NSObject, NSXPCListenerDelegate {
     }
 }
 
+// One-shot entry point for a launchd smoke test in an independent job.
+if CommandLine.arguments.dropFirst() == ["--test-dummy-remote"] {
+    Task {
+        do {
+            print(try await RemoteProviderHost.runDummy())
+            exit(EXIT_SUCCESS)
+        } catch {
+            print("Agent \(getpid()) • \(String(reflecting: error)) • \(error.localizedDescription)")
+            exit(EXIT_FAILURE)
+        }
+    }
+    dispatchMain()
+}
+
 let delegate = ServiceDelegate()
 let listener = NSXPCListener(machServiceName: AgentEndpoint.machServiceName)
 listener.setConnectionCodeSigningRequirement(AgentEndpoint.appRequirement)
