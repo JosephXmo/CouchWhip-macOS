@@ -33,13 +33,14 @@ struct ContentView: View {
                     EmptyView()
                 }
             }
+            ExclusiveControl(agentEnabled: status == .enabled)
             if !details.isEmpty {
                 Text(details)
                     .textSelection(.enabled)
             }
         }
         .formStyle(.grouped)
-        .frame(minWidth: 420, minHeight: 220)
+        .frame(minWidth: 420, minHeight: 320)
         .onAppear { status = agent.status }
         .onChange(of: scenePhase) {
             if scenePhase == .active { status = agent.status }
@@ -94,7 +95,7 @@ struct ContentView: View {
             return
         }
         proxy.status { version, pid in
-            guard version == AgentEndpoint.protocolVersion || (!dummy && version == 1) else {
+            guard version == AgentEndpoint.protocolVersion || version == 2 || (!dummy && version == 1) else {
                 finish("The background service uses an incompatible protocol version.")
                 return
             }

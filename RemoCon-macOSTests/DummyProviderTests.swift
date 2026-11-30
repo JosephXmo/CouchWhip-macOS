@@ -4,7 +4,7 @@ import XCTest
 
 final class DummyProviderTests: XCTestCase {
     private let descriptor = ProviderDescriptor(
-        model: "test", buttons: Set(RemoteButton.allCases),
+        model: "test", buttons: Set(DummyReplayCheck.buttons),
         capabilities: [.buttons, .microphone, .touchpad, .imu, .infraredReceive]
     )
 

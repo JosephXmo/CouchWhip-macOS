@@ -23,7 +23,7 @@ struct DummyRemote: AppExtension {
 private final class DummyProvider: NSObject, RemoteProviderProtocol {
     func describe(reply: @escaping (Int, Data) -> Void) {
         let descriptor = ProviderDescriptor(
-            model: "Dummy Remote", buttons: Set(RemoteButton.allCases),
+            model: "Dummy Remote", buttons: Set(DummyReplayCheck.buttons),
             capabilities: [.buttons, .microphone, .touchpad, .imu, .infraredReceive]
         )
         reply(ProviderContract.version, (try? JSONEncoder().encode(descriptor)) ?? Data())
@@ -58,7 +58,7 @@ private final class DummyProvider: NSObject, RemoteProviderProtocol {
 
     private static func makeFixture() -> [RemoteInput] {
         var events: [RemoteInput] = []
-        for button in RemoteButton.allCases {
+        for button in DummyReplayCheck.buttons {
             events.append(.button(button, pressed: true))
             if button == .voice {
                 // 100 ms of 400 Hz square wave. Each frame covers 10 ms.

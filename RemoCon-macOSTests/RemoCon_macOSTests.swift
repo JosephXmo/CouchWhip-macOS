@@ -35,6 +35,19 @@ struct RemoCon_macOSTests {
         ])
     }
 
+    @Test func providerVoiceInputDropsLateFramesAndIgnoresOtherButtons() async throws {
+        let output = RecordingOutput()
+        let session = RemoteSession(keyboard: output, audio: output)
+        let id = RemoteSessionID(deviceID: "provider")
+        try await session.handleVoiceInput(.button(.home, pressed: true), from: id, key: 0x68)
+        try await session.handleVoiceInput(.button(.voice, pressed: true), from: id, key: 0x68)
+        try await session.handleVoiceInput(.microphone(samples: [1, -1]), from: id, key: 0x68)
+        try await session.handle(.interrupted(id))
+        try await session.handleVoiceInput(.microphone(samples: [2]), from: id, key: 0x68)
+        try await session.handleVoiceInput(.button(.voice, pressed: false), from: id, key: 0x68)
+        #expect(output.events == [.begin, .key(0x68, true), .samples([1, -1]), .abort, .key(0x68, false)])
+    }
+
     @Test func simulationDeliversKeyPairAndAudio() async throws {
         let result = try await runSessionSimulation()
         #expect(result.keyDowns == 1)

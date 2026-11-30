@@ -15,6 +15,7 @@ public enum ProviderContract {
 
 public enum RemoteButton: String, Codable, CaseIterable, Hashable, Sendable {
     case up, down, left, right, select, back, home, playPause, volumeUp, volumeDown, mute, voice
+    case power, menu, tv
 }
 
 public enum RemoteCapability: String, Codable, Hashable, Sendable {

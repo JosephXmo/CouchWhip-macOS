@@ -16,13 +16,33 @@ final class ServiceDelegate: NSObject, NSXPCListenerDelegate {
 }
 
 // One-shot entry point for a launchd smoke test in an independent job.
-if CommandLine.arguments.dropFirst() == ["--test-dummy-remote"] {
+let arguments = Array(CommandLine.arguments.dropFirst())
+if arguments == ["--decode-rc003"] {
     Task {
         do {
-            print(try await RemoteProviderHost.runDummy())
+            try await RemoteProviderHost.decodeRC003()
             exit(EXIT_SUCCESS)
         } catch {
-            print("Agent \(getpid()) • \(String(reflecting: error)) • \(error.localizedDescription)")
+            FileHandle.standardError.write(Data((error.localizedDescription + "\n").utf8))
+            exit(EXIT_FAILURE)
+        }
+    }
+    dispatchMain()
+}
+if arguments.first == "--test-dummy-remote" {
+    let options = Set(arguments.dropFirst())
+    guard options.isSubset(of: ["--wav", "--virtual-hid"]) else { exit(EX_USAGE) }
+    let exportWave = options.contains("--wav")
+    Task {
+        do {
+            let report = try await RemoteProviderHost.runDummy(exportWaveTo: exportWave ? .standardOutput : nil,
+                                                               virtualHID: options.contains("--virtual-hid"))
+            let stream = exportWave ? FileHandle.standardError : FileHandle.standardOutput
+            try stream.write(contentsOf: Data((report + "\n").utf8))
+            exit(EXIT_SUCCESS)
+        } catch {
+            let message = "Agent \(getpid()) • \(error.localizedDescription)\n"
+            try? FileHandle.standardError.write(contentsOf: Data(message.utf8))
             exit(EXIT_FAILURE)
         }
     }

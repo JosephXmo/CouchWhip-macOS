@@ -2,6 +2,23 @@ import Foundation
 import RemoConCore
 
 final class Daemon: NSObject, RemoConAgentProtocol {
+    private let capture = ExclusiveCapture()
+
+    func exclusiveStatus(reply: @escaping (String, String) -> Void) {
+        Task {
+            let (phase, detail) = await capture.status()
+            reply(phase, detail)
+        }
+    }
+
+    func startExclusive(reply: @escaping () -> Void) {
+        Task { await capture.start(); reply() }
+    }
+
+    func stopExclusive(reply: @escaping () -> Void) {
+        Task { await capture.stop(); reply() }
+    }
+
     func status(reply: @escaping (Int, Int32) -> Void) {
         reply(AgentEndpoint.protocolVersion, ProcessInfo.processInfo.processIdentifier)
     }

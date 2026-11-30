@@ -47,6 +47,16 @@ public final class RemoteSession {
         self.audio = audio
     }
 
+    /// Consume a provider's voice edges and PCM in delivery order, across batch boundaries.
+    public func handleVoiceInput(_ input: RemoteInput, from id: RemoteSessionID, key: UInt8) async throws {
+        switch input {
+        case .button(.voice, pressed: true): try await handle(.started(id, key: key))
+        case .button(.voice, pressed: false): try await handle(.stopped(id))
+        case let .microphone(samples): try await handle(.pcm(id, samples: samples))
+        default: break
+        }
+    }
+
     public func handle(_ event: RemoteEvent) async throws {
         switch event {
         case let .started(id, key):

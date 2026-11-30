@@ -2,6 +2,7 @@ import Foundation
 
 /// Checks the diagnostic fixture only. Real remotes may expose any subset of the capabilities.
 public struct DummyReplayCheck {
+    public static let buttons: [RemoteButton] = [.up, .down, .left, .right, .select, .back, .home, .playPause, .volumeUp, .volumeDown, .mute, .voice]
     public let buttonPairs: Int
     public let samples: Int
     public let touchEvents: Int
@@ -12,7 +13,7 @@ public struct DummyReplayCheck {
         func require(_ condition: Bool, _ reason: String) throws {
             guard condition else { throw CocoaError(.coderReadCorrupt, userInfo: [NSLocalizedDescriptionKey: reason]) }
         }
-        try require(descriptor.buttons == Set(RemoteButton.allCases) &&
+        try require(descriptor.buttons == Set(DummyReplayCheck.buttons) &&
                     descriptor.capabilities == [.buttons, .microphone, .touchpad, .imu, .infraredReceive],
                     "Unexpected dummy capabilities.")
 

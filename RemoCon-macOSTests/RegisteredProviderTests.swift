@@ -32,8 +32,16 @@ final class RegisteredProviderTests: XCTestCase {
             provider.testDummyRemote { report, error in
                 XCTAssertNil(error)
                 XCTAssertTrue(report?.contains("agent \(pid) • extension ") == true, report ?? "")
-                XCTAssertTrue(report?.contains("12 button pairs • 1600 PCM samples • touch 3 • IMU 1 • IR 1") == true, report ?? "")
-                completed.fulfill()
+                XCTAssertTrue(report?.contains("12 button pairs • 1600 PCM samples • touch 3 • IMU 1 • IR 1 • WAV 1600 frames") == true, report ?? "")
+                provider.exclusiveStatus { phase, _ in
+                    XCTAssertEqual(phase, "idle")
+                    provider.stopExclusive {
+                        provider.exclusiveStatus { stopped, _ in
+                            XCTAssertEqual(stopped, "idle")
+                            completed.fulfill()
+                        }
+                    }
+                }
             }
         }
         await fulfillment(of: [completed], timeout: 20)

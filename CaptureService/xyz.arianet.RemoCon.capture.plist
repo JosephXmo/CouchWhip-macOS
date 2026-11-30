@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+    <key>Label</key><string>xyz.arianet.RemoCon.capture</string>
+    <key>AssociatedBundleIdentifiers</key><array><string>xyz.arianet.RemoCon-macOS</string></array>
+    <key>BundleProgram</key><string>Contents/Helpers/RemoConCapture</string>
+    <key>MachServices</key><dict><key>9SC32G83UR.xyz.arianet.remocon.capture</key><true/></dict>
+</dict></plist>

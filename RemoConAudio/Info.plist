@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+    <key>CFPlugInFactories</key>
+    <dict><key>7D86A083-6667-4AB5-9FC1-CBC6835233F3</key><string>RemoConAudioFactory</string></dict>
+    <key>CFPlugInTypes</key>
+    <dict><key>443ABAB8-E7B3-491A-B985-BEB9187030DB</key>
+        <array><string>7D86A083-6667-4AB5-9FC1-CBC6835233F3</string></array>
+    </dict>
+</dict></plist>
