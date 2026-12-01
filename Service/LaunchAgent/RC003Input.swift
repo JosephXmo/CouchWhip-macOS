@@ -1,6 +1,6 @@
 import ExtensionFoundation
 import Foundation
-import RemoConCore
+import Core
 
 extension RemoteProviderHost {
     /// Accepts the capture tool's JSONL from stdin, either live or from a fixture.
@@ -22,7 +22,7 @@ extension RemoteProviderHost {
                     guard !ready, row.vid == 0x2717, row.pid == 0x32b8 else { throw failure("Unexpected capture source.") }
                     ready = true
                 case "report":
-                    guard ready, let id = row.id, let hex = row.hex, let bytes = CaptureRow.bytes(hex) else {
+                    guard ready, let id = row.id, UInt8(exactly: id) != nil, let hex = row.hex, let bytes = CaptureRow.bytes(hex) else {
                         throw failure("Invalid HID capture record.")
                     }
                     try await output(id, bytes)
@@ -42,7 +42,7 @@ extension RemoteProviderHost {
     static func withRC003Decoder(_ body: (DecodeReport) async throws -> Void) async throws {
         let monitor = try await AppExtensionPoint.Monitor(appExtensionPoint: .remoteProvider)
         guard let identity = monitor.identities.first(where: {
-            $0.bundleIdentifier == "xyz.arianet.RemoCon-macOS.Daemon.RC003Remote"
+            $0.bundleIdentifier == "xyz.arianet.RemoCon-macOS.Service.RC003Remote"
         }) else { throw failure("RC003 extension unavailable.") }
         let process = try await AppExtensionProcess(configuration: .init(appExtensionIdentity: identity))
         defer { process.invalidate() }
@@ -83,7 +83,7 @@ private struct CaptureRow: Decodable {
     let hex: String?
 
     static func bytes(_ hex: String) -> Data? {
-        guard hex.utf8.count <= 242, hex.utf8.count.isMultiple(of: 2), hex.utf8.allSatisfy({ $0 < 128 }) else { return nil }
+        guard hex.utf8.count <= HIDReportBatch.maxReportBytes * 2, hex.utf8.count.isMultiple(of: 2), hex.utf8.allSatisfy({ $0 < 128 }) else { return nil }
         var cursor = hex.startIndex
         var result = Data()
         while cursor < hex.endIndex {

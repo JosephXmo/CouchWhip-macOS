@@ -10,8 +10,9 @@ private final class Lease: NSObject, CaptureProtocol {
     private static weak var owner: Lease?
     private let uid: uid_t
     private var device: IOHIDDevice?
+    private var bufferCapacity = 0
     private var lastRead = ContinuousClock.now
-    private var reports = Data()
+    private var reports = HIDReportBatch()
     private var reader: ((Data?, String?) -> Void)?
     private var watchdog: DispatchSourceTimer?
     private var failure: String?
@@ -40,13 +41,14 @@ private final class Lease: NSObject, CaptureProtocol {
                 return
             }
             guard let capacity = IOHIDDeviceGetProperty(device, kIOHIDMaxInputReportSizeKey as CFString) as? Int,
-                  (7...65536).contains(capacity) else { reply("Invalid RC003 report descriptor."); return }
+                  (1...HIDReportBatch.maxReportBytes).contains(capacity) else { reply("Invalid RC003 report descriptor."); return }
             let status = IOHIDDeviceOpen(device, IOOptionBits(kIOHIDOptionsTypeSeizeDevice))
             guard status == kIOReturnSuccess else {
                 reply(String(format: "Exclusive open failed (0x%08x), ListenEvent access %d. Check Input Monitoring and HID device access for RemoConCapture.", status, IOHIDCheckAccess(kIOHIDRequestTypeListenEvent).rawValue))
                 return
             }
             let buffer = UnsafeMutablePointer<UInt8>.allocate(capacity: capacity)
+            self.bufferCapacity = capacity
             self.device = device
             self.lastRead = .now
             Self.owner = self
@@ -55,12 +57,17 @@ private final class Lease: NSObject, CaptureProtocol {
                 guard let ctx else { return }
                 let lease = Unmanaged<Lease>.fromOpaque(ctx).takeUnretainedValue()
                 guard result == kIOReturnSuccess else { lease.close("RC003 report delivery failed."); return }
-                guard type == kIOHIDReportTypeInput, id == 1 else { return }
-                var packet = Data(bytes: bytes, count: length)
-                if length == 6 { packet.insert(1, at: 0) }
-                guard packet.count == 7, packet.first == 1 else { lease.close("Malformed RC003 input."); return }
-                guard lease.reports.count < 7 * 256 else { lease.close("RC003 report queue overflow."); return }
-                lease.reports.append(packet)
+                guard type == kIOHIDReportTypeInput else { return }
+                guard let reportID = UInt8(exactly: id), length >= 0, length <= lease.bufferCapacity else {
+                    lease.close("Invalid HID input report metadata.")
+                    return
+                }
+                do {
+                    try lease.reports.append(id: reportID, payload: UnsafeBufferPointer(start: bytes, count: length))
+                } catch {
+                    lease.close("HID report queue capacity exceeded.")
+                    return
+                }
                 lease.flush()
             }, context)
             IOHIDDeviceRegisterRemovalCallback(device, { ctx, _, _ in
@@ -89,21 +96,21 @@ private final class Lease: NSObject, CaptureProtocol {
         }
     }
 
-    func readReports(reply: @escaping (Data?, String?) -> Void) {
+    func readReportBatch(reply: @escaping (Data?, String?) -> Void) {
         captureQueue.async {
             guard self.device != nil else { reply(nil, self.failure ?? "Capture has stopped."); return }
             guard self.reader == nil else { reply(nil, "A read is already pending."); return }
             self.lastRead = .now
             self.reader = reply
-            if !self.reports.isEmpty { self.flush() }
+            if self.reports.count > 0 { self.flush() }
         }
     }
 
     private func flush() {
         guard let reply = reader else { return }
         reader = nil
-        let data = reports
-        reports = Data()
+        let data = reports.bytes
+        reports = HIDReportBatch()
         reply(data, nil)
     }
 
@@ -123,7 +130,7 @@ private final class Lease: NSObject, CaptureProtocol {
             IOHIDDeviceClose(device, IOOptionBits(kIOHIDOptionsTypeSeizeDevice))
         }
         if Self.owner === self { Self.owner = nil }
-        reports.removeAll()
+        reports = HIDReportBatch()
         reader?(nil, reason)
         reader = nil
     }

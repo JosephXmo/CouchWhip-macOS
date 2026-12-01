@@ -34,9 +34,9 @@ def check_wave(path):
         raise SystemExit("WAV payload did not reproduce the dummy waveform.")
 
 
-def run(app, wave_path, virtual_hid):
+def run(app, wave_path):
     contents = app / "Contents"
-    with (contents / "Library/LaunchAgents/xyz.arianet.RemoCon.agent.plist").open("rb") as stream:
+    with (contents / "Library/LaunchAgents/xyz.arianet.RemoCon.service.plist").open("rb") as stream:
         agent = app / plistlib.load(stream)["BundleProgram"]
     if not agent.is_file():
         raise SystemExit(f"Missing agent at {agent}")
@@ -49,8 +49,6 @@ def run(app, wave_path, virtual_hid):
         output = path / "output"
         job = path / "agent.plist"
         arguments = [str(agent), "--test-dummy-remote"]
-        if virtual_hid:
-            arguments.append("--virtual-hid")
         if wave_path is not None:
             arguments.append("--wav")
         with job.open("wb") as stream:
@@ -94,6 +92,5 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("app", type=Path, help="Path to the built RemoCon-macOS.app")
     parser.add_argument("--wav", type=Path, metavar="FILE", help="Verify and save the decoded fixture as WAV")
-    parser.add_argument("--virtual-hid", action="store_true", help="Create a system virtual keyboard and send F13 down and up")
     args = parser.parse_args()
-    run(args.app.resolve(), args.wav, args.virtual_hid)
+    run(args.app.resolve(), args.wav)

@@ -1,12 +1,12 @@
 import Foundation
 
 public enum AgentEndpoint {
-    public static let plistName = "xyz.arianet.RemoCon.agent.plist"
-    public static let machServiceName = "9SC32G83UR.xyz.arianet.remocon.agent"
+    public static let plistName = "xyz.arianet.RemoCon.service.plist"
+    public static let machServiceName = "9SC32G83UR.xyz.arianet.remocon.service"
     public static let protocolVersion = 3
 
     public static let appRequirement = requirement(identifier: "xyz.arianet.RemoCon-macOS")
-    public static let agentRequirement = requirement(identifier: "xyz.arianet.RemoCon-macOS.Daemon")
+    public static let agentRequirement = requirement(identifier: "xyz.arianet.RemoCon-macOS.Service")
 
     private static func requirement(identifier: String) -> String {
         "anchor apple generic and identifier \"\(identifier)\" and certificate leaf[subject.OU] = \"9SC32G83UR\""

@@ -1,5 +1,5 @@
 import Foundation
-import RemoConCore
+import Core
 import ServiceManagement
 import XCTest
 
@@ -36,10 +36,14 @@ final class ExclusiveHardwareTests: XCTestCase {
         try XCTSkipUnless(agent.status == .notRegistered || agent.status == .notFound, "Existing Agent registration")
         try agent.register()
         defer { XCTAssertNoThrow(try agent.unregister()) }
-        let link = NSXPCConnection(machServiceName: AgentEndpoint.machServiceName)
-        link.setCodeSigningRequirement(AgentEndpoint.agentRequirement)
-        link.remoteObjectInterface = NSXPCInterface(with: RemoConAgentProtocol.self)
-        link.resume()
+        func connect() -> NSXPCConnection {
+            let link = NSXPCConnection(machServiceName: AgentEndpoint.machServiceName)
+            link.setCodeSigningRequirement(AgentEndpoint.agentRequirement)
+            link.remoteObjectInterface = NSXPCInterface(with: RemoConAgentProtocol.self)
+            link.resume()
+            return link
+        }
+        var link = connect()
         defer { link.invalidate() }
 
         func call<T>(_ send: (RemoConAgentProtocol, @escaping (T) -> Void) -> Void) async throws -> T {
@@ -54,7 +58,8 @@ final class ExclusiveHardwareTests: XCTestCase {
             }
         }
         do {
-            for cycle in 0..<2 {
+            var previousPID: Int32?
+            for cycle in 0..<3 {
                 let _: Bool = try await call { proxy, reply in proxy.startExclusive { reply(true) } }
                 let deadline = ContinuousClock.now + .seconds(15)
                 var phase = "starting"
@@ -86,6 +91,18 @@ final class ExclusiveHardwareTests: XCTestCase {
                         try await Task.sleep(for: .milliseconds(100))
                     }
                     XCTAssertTrue(matched, "Missing physical button edges")
+                }
+                let pid: Int32 = try await call { proxy, reply in proxy.status { _, pid in reply(pid) } }
+                print("HARDWARE cycle=\(cycle + 1) agentPID=\(pid) phase=\(phase) detail=\(detail)")
+                if cycle == 2 { XCTAssertNotEqual(pid, previousPID) }
+                previousPID = pid
+                if cycle == 1, phase == "active" {
+                    // Remove our test Agent while its lease is live. A fresh Agent must acquire it again.
+                    link.invalidate()
+                    try await agent.unregister()
+                    try agent.register()
+                    link = connect()
+                    continue
                 }
                 let _: Bool = try await call { proxy, reply in proxy.stopExclusive { reply(true) } }
                 XCTAssertEqual(phase, "active", detail)

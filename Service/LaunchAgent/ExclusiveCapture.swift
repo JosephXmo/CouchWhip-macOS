@@ -1,5 +1,5 @@
 import Foundation
-import RemoConCore
+import Core
 
 actor ExclusiveCapture {
     private var phase = "idle"
@@ -54,18 +54,14 @@ actor ExclusiveCapture {
                 repeat {
                     let reports: Data = try await RemoteProviderHost.request(link, by: .now() + 8) {
                         (helper: CaptureProtocol, receive) in
-                        helper.readReports { bytes, error in
+                        helper.readReportBatch { bytes, error in
                             if let bytes { receive(.success(bytes)) }
                             else { receive(.failure(RemoteProviderHost.failure(error ?? "Capture ended."))) }
                         }
                     }
                     try Task.checkCancellation()
-                    guard reports.count <= 7 * 256, reports.count.isMultiple(of: 7) else {
-                        throw RemoteProviderHost.failure("Invalid capture packet size.")
-                    }
-                    for offset in stride(from: 0, to: reports.count, by: 7) {
-                        let bytes = reports.subdata(in: offset..<offset + 7)
-                        for event in try await decode(1, bytes) {
+                    for report in try HIDReportBatch.unpack(reports) {
+                        for event in try await decode(Int(report.id), report.bytes) {
                             if case let .button(button, pressed) = event {
                                 edges += 1
                                 detail = "\(edges) • \(button.rawValue) \(pressed ? "down" : "up")"

@@ -1,4 +1,4 @@
-import RemoConCore
+import Core
 import Testing
 
 struct RemoCon_macOSTests {

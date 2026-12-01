@@ -1,15 +1,15 @@
 import Foundation
-import RemoConCore
+import Core
 
 final class ServiceDelegate: NSObject, NSXPCListenerDelegate {
-    private let daemon = Daemon()
+    private let service = Service()
 
     func listener(
         _ listener: NSXPCListener,
         shouldAcceptNewConnection connection: NSXPCConnection
     ) -> Bool {
         connection.exportedInterface = NSXPCInterface(with: RemoConAgentProtocol.self)
-        connection.exportedObject = daemon
+        connection.exportedObject = service
         connection.resume()
         return true
     }
@@ -31,12 +31,11 @@ if arguments == ["--decode-rc003"] {
 }
 if arguments.first == "--test-dummy-remote" {
     let options = Set(arguments.dropFirst())
-    guard options.isSubset(of: ["--wav", "--virtual-hid"]) else { exit(EX_USAGE) }
+    guard options.isSubset(of: ["--wav"]) else { exit(EX_USAGE) }
     let exportWave = options.contains("--wav")
     Task {
         do {
-            let report = try await RemoteProviderHost.runDummy(exportWaveTo: exportWave ? .standardOutput : nil,
-                                                               virtualHID: options.contains("--virtual-hid"))
+            let report = try await RemoteProviderHost.runDummy(exportWaveTo: exportWave ? .standardOutput : nil)
             let stream = exportWave ? FileHandle.standardError : FileHandle.standardOutput
             try stream.write(contentsOf: Data((report + "\n").utf8))
             exit(EXIT_SUCCESS)

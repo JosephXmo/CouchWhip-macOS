@@ -1,11 +1,11 @@
 import ExtensionFoundation
 import Foundation
-import RemoConCore
+import Core
 
 enum RemoteProviderHost {
-    private static let dummyIdentifier = "xyz.arianet.RemoCon-macOS.Daemon.DummyRemote"
+    private static let dummyIdentifier = "xyz.arianet.RemoCon-macOS.Service.DummyRemote"
 
-    static func runDummy(exportWaveTo output: FileHandle? = nil, virtualHID: Bool = false) async throws -> String {
+    static func runDummy(exportWaveTo output: FileHandle? = nil) async throws -> String {
         let monitor = try await AppExtensionPoint.Monitor(appExtensionPoint: .remoteProvider)
         let state = monitor.state
         guard let identity = state.identities.first(where: { $0.bundleIdentifier == dummyIdentifier }) else {
@@ -28,9 +28,7 @@ enum RemoteProviderHost {
         let peerPID = connection.processIdentifier
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("remocon-\(id.generation.uuidString).wav")
         defer { try? FileManager.default.removeItem(at: url) }
-        let device = virtualHID ? try await VirtualKeyboard() : nil
-        try await device?.verifyEnumeration()
-        let keyboard = DiagnosticVoiceKey(device: device)
+        let keyboard = DiagnosticVoiceKey()
         let recording = try WaveRecordingOutput(url: url)
         let voice = RemoteSession(keyboard: keyboard, audio: recording)
         var events: [RemoteInput] = []
@@ -45,11 +43,9 @@ enum RemoteProviderHost {
             guard keyboard.edges == [true, false] else { throw failure("Missing diagnostic voice key edges.") }
             try recording.verify(frames: result.samples)
             if let output { try output.write(contentsOf: Data(contentsOf: url)) }
-            let hid = device.map { " • HID registry \($0.registryID) • F13 down/up dispatched" } ?? ""
-            return "\(descriptor.model) • agent \(getpid()) • extension \(peerPID) • \(result.buttonPairs) button pairs • \(result.samples) PCM samples • touch \(result.touchEvents) • IMU \(result.motionEvents) • IR \(result.infraredEvents) • WAV \(result.samples) frames\(hid)"
+            return "\(descriptor.model) • agent \(getpid()) • extension \(peerPID) • \(result.buttonPairs) button pairs • \(result.samples) PCM samples • touch \(result.touchEvents) • IMU \(result.motionEvents) • IR \(result.infraredEvents) • WAV \(result.samples) frames"
         } catch {
             try? await voice.handle(.interrupted(id))
-            try? await device?.releaseAll()
             throw error
         }
     }
@@ -125,18 +121,13 @@ private final class PendingReply<T>: @unchecked Sendable {
     }
 }
 
-/// The explicit HID probe forwards F13. Ordinary diagnostics only record its edges.
+/// Record the diagnostic voice key locally.
 private final class DiagnosticVoiceKey: KeyboardOutput {
     static let usage: UInt8 = 0x68
     private(set) var edges: [Bool] = []
 
-    private let device: VirtualKeyboard?
-
-    init(device: VirtualKeyboard?) { self.device = device }
-
     func setKey(_ usage: UInt8, pressed: Bool) async throws {
         guard usage == Self.usage else { throw SessionError.invalidKey }
-        try await device?.setKey(usage, pressed: pressed)
         edges.append(pressed)
     }
 }

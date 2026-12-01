@@ -28,14 +28,7 @@ def summarize(path):
             continue
         previous[report_id] = raw
         transitions += 1
-        detail = ""
-        if report_id == 1:
-            # This descriptor specifies three little-endian 16-bit array slots.
-            payload = raw[1:] if len(raw) == 7 and raw[0] == 1 else raw
-            if len(payload) == 6:
-                slots = [int.from_bytes(payload[i:i+2], "little") for i in (0, 2, 4)]
-                detail = f"   slots={slots}"
-        print(f"  {event['ms']:10.3f} ms  id={report_id}  {raw.hex(' ')}{detail}")
+        print(f"  {event['ms']:10.3f} ms  id={report_id}  {raw.hex(' ')}")
     print(f"  {reports} raw reports, {transitions} transitions")
 
 

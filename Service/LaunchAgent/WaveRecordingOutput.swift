@@ -1,6 +1,6 @@
 import AVFAudio
 import Foundation
-import RemoConCore
+import Core
 
 /// The caller owns the URL. Each probe uses a fresh file in the agent's temporary directory.
 final class WaveRecordingOutput: VoiceAudioOutput {

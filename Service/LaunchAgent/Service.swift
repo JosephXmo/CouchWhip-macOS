@@ -1,7 +1,7 @@
 import Foundation
-import RemoConCore
+import Core
 
-final class Daemon: NSObject, RemoConAgentProtocol {
+final class Service: NSObject, RemoConAgentProtocol {
     private let capture = ExclusiveCapture()
 
     func exclusiveStatus(reply: @escaping (String, String) -> Void) {

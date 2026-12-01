@@ -1,5 +1,5 @@
 import Foundation
-import RemoConCore
+import Core
 import XCTest
 
 final class DummyProviderTests: XCTestCase {

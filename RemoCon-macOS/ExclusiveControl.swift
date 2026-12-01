@@ -1,5 +1,5 @@
 import Foundation
-import RemoConCore
+import Core
 import ServiceManagement
 import SwiftUI
 

@@ -1,12 +1,12 @@
 import ExtensionFoundation
 import Foundation
-import RemoConCore
+import Core
 
 @main
 struct DummyRemote: AppExtension {
     @AppExtensionPoint.Bind
     var extensionPoint: AppExtensionPoint {
-        AppExtensionPoint.Identifier(host: "xyz.arianet.RemoCon-macOS.Daemon", name: "remote-provider")
+        AppExtensionPoint.Identifier(host: "xyz.arianet.RemoCon-macOS.Service", name: "remote-provider")
     }
 
     var configuration: some AppExtensionConfiguration {
