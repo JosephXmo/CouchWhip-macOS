@@ -1,8 +1,8 @@
 import Foundation
 import Core
 
-final class ServiceDelegate: NSObject, NSXPCListenerDelegate {
-    private let service = Service()
+final class ServiceAgentDelegate: NSObject, NSXPCListenerDelegate {
+    private let service = ServiceAgent()
 
     func listener(
         _ listener: NSXPCListener,
@@ -17,10 +17,14 @@ final class ServiceDelegate: NSObject, NSXPCListenerDelegate {
 
 // One-shot entry point for a launchd smoke test in an independent job.
 let arguments = Array(CommandLine.arguments.dropFirst())
-if arguments == ["--decode-rc003"] {
+if arguments.count == 1, let argument = arguments.first, argument.hasPrefix("--decode-") {
     Task {
         do {
-            try await RemoteProviderHost.decodeRC003()
+            let catalog = try ProviderCatalog()
+            guard argument == "--decode-hid" || catalog.entries.contains(where: { $0.manifest.legacyReplayArgument == argument }) else {
+                exit(EX_USAGE)
+            }
+            try await RemoteProviderHost.decodeHID(catalog: catalog)
             exit(EXIT_SUCCESS)
         } catch {
             FileHandle.standardError.write(Data((error.localizedDescription + "\n").utf8))
@@ -35,7 +39,7 @@ if arguments.first == "--test-dummy-remote" {
     let exportWave = options.contains("--wav")
     Task {
         do {
-            let report = try await RemoteProviderHost.runDummy(exportWaveTo: exportWave ? .standardOutput : nil)
+            let report = try await RemoteProviderHost.runVoiceFixture(exportWaveTo: exportWave ? .standardOutput : nil)
             let stream = exportWave ? FileHandle.standardError : FileHandle.standardOutput
             try stream.write(contentsOf: Data((report + "\n").utf8))
             exit(EXIT_SUCCESS)
@@ -48,7 +52,7 @@ if arguments.first == "--test-dummy-remote" {
     dispatchMain()
 }
 
-let delegate = ServiceDelegate()
+let delegate = ServiceAgentDelegate()
 let listener = NSXPCListener(machServiceName: AgentEndpoint.machServiceName)
 listener.setConnectionCodeSigningRequirement(AgentEndpoint.appRequirement)
 listener.delegate = delegate

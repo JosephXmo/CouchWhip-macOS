@@ -4,8 +4,14 @@ import Core
 
 extension RemoteProviderHost {
     /// Accepts the capture tool's JSONL from stdin, either live or from a fixture.
-    static func decodeRC003() async throws {
-        try await withRC003Decoder { exchange in
+    static func decodeHID(catalog: ProviderCatalog) async throws {
+        guard let header = readLine() else { throw failure("Missing HID capture header.") }
+        let source = try JSONDecoder().decode(CaptureRow.self, from: Data(header.utf8))
+        guard source.event == "ready", let vendorID = source.vid.flatMap(UInt16.init(exactly:)),
+              let productID = source.pid.flatMap(UInt16.init(exactly:)) else { throw failure("Invalid HID capture header.") }
+        // The original capture tool recorded BLE devices exclusively and omitted transport.
+        let device = HIDDeviceIdentity(vendorID: vendorID, productID: productID, transport: source.transport ?? "Bluetooth Low Energy")
+        try await withDecoder(for: device, catalog: catalog) { exchange in
             func output(_ id: Int?, _ bytes: Data) async throws {
                 for event in try await exchange(id, bytes) {
                     if case let .button(button, pressed) = event {
@@ -14,15 +20,12 @@ extension RemoteProviderHost {
                     }
                 }
             }
-            var ready = false
             while let line = readLine() {
                 let row = try JSONDecoder().decode(CaptureRow.self, from: Data(line.utf8))
                 switch row.event {
-                case "ready":
-                    guard !ready, row.vid == 0x2717, row.pid == 0x32b8 else { throw failure("Unexpected capture source.") }
-                    ready = true
+                case "ready": throw failure("Duplicate capture header.")
                 case "report":
-                    guard ready, let id = row.id, UInt8(exactly: id) != nil, let hex = row.hex, let bytes = CaptureRow.bytes(hex) else {
+                    guard let id = row.id, UInt8(exactly: id) != nil, let hex = row.hex, let bytes = CaptureRow.bytes(hex) else {
                         throw failure("Invalid HID capture record.")
                     }
                     try await output(id, bytes)
@@ -32,18 +35,15 @@ extension RemoteProviderHost {
                 default: continue
                 }
             }
-            guard ready else { throw failure("Missing RC003 capture header.") }
             try await output(nil, Data())
         }
     }
 
     typealias DecodeReport = (Int?, Data) async throws -> [RemoteInput]
 
-    static func withRC003Decoder(_ body: (DecodeReport) async throws -> Void) async throws {
-        let monitor = try await AppExtensionPoint.Monitor(appExtensionPoint: .remoteProvider)
-        guard let identity = monitor.identities.first(where: {
-            $0.bundleIdentifier == "xyz.arianet.RemoCon-macOS.Service.RC003Remote"
-        }) else { throw failure("RC003 extension unavailable.") }
+    static func withDecoder(for device: HIDDeviceIdentity, catalog: ProviderCatalog, _ body: (DecodeReport) async throws -> Void) async throws {
+        let entry = try catalog.select(.hidDecoder, device: device)
+        let identity = try await identity(for: entry)
         let process = try await AppExtensionProcess(configuration: .init(appExtensionIdentity: identity))
         defer { process.invalidate() }
         let connection = try process.makeXPCConnection()
@@ -55,8 +55,8 @@ extension RemoteProviderHost {
             provider.describe { receive(.success(($0, $1))) }
         }
         let descriptor = try JSONDecoder().decode(ProviderDescriptor.self, from: metadata)
-        guard version == 1, descriptor.model == "RC003", descriptor.capabilities.contains(.buttons) else {
-            throw failure("Incompatible RC003 decoder.")
+        guard version == 1, descriptor.capabilities.contains(.buttons) else {
+            throw failure("Incompatible HID decoder.")
         }
 
         func exchange(_ id: Int?, bytes: Data) async throws -> [RemoteInput] {
@@ -64,7 +64,7 @@ extension RemoteProviderHost {
                 (provider: HIDRemoteDecoderProtocol, receive) in
                 let reply: (Data?, String?) -> Void = { result, error in
                     if let result, error == nil { receive(.success(result)) }
-                    else { receive(.failure(failure(error ?? "Missing RC003 reply."))) }
+                    else { receive(.failure(failure(error ?? "Missing HID decoder reply."))) }
                 }
                 if let id { provider.decode(reportID: id, bytes: bytes, reply: reply) }
                 else { provider.endInput(reply: reply) }
@@ -77,6 +77,7 @@ extension RemoteProviderHost {
 
 private struct CaptureRow: Decodable {
     let event: String
+    let transport: String?
     let vid: Int?
     let pid: Int?
     let id: Int?

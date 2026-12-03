@@ -1,15 +1,16 @@
 import Foundation
+import Core
 
 /// Checks the diagnostic fixture only. Real remotes may expose any subset of the capabilities.
-public struct DummyReplayCheck {
-    public static let buttons: [RemoteButton] = [.up, .down, .left, .right, .select, .back, .home, .playPause, .volumeUp, .volumeDown, .mute, .voice]
-    public let buttonPairs: Int
-    public let samples: Int
-    public let touchEvents: Int
-    public let motionEvents: Int
-    public let infraredEvents: Int
+struct DummyReplayCheck {
+    static let buttons: [RemoteButton] = [.up, .down, .left, .right, .select, .back, .home, .playPause, .volumeUp, .volumeDown, .mute, .voice]
+    let buttonPairs: Int
+    let samples: Int
+    let touchEvents: Int
+    let motionEvents: Int
+    let infraredEvents: Int
 
-    public init(descriptor: ProviderDescriptor, events: [RemoteInput]) throws {
+    init(descriptor: ProviderDescriptor, events: [RemoteInput]) throws {
         func require(_ condition: Bool, _ reason: String) throws {
             guard condition else { throw CocoaError(.coderReadCorrupt, userInfo: [NSLocalizedDescriptionKey: reason]) }
         }

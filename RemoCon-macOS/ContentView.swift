@@ -3,37 +3,36 @@ import ServiceManagement
 import SwiftUI
 
 struct ContentView: View {
+    @StateObject private var setup = ServiceSetup()
     @State private var status = SMAppService.Status.notRegistered
     @State private var details = ""
     @State private var isRequestPending = false
-    @Environment(\.scenePhase) private var scenePhase
 
     private let agent = AgentRegistration.service
 
     var body: some View {
         Form {
-            LabeledContent("Background service", value: statusText)
-            HStack {
-                switch status {
-                case .notRegistered, .notFound:
-                    if AgentRegistration.isBundled {
-                        Button("Enable") { updateRegistration(enable: true) }
+            Section("Background services") {
+                if setup.working {
+                    ProgressView()
+                    Button("Cancel setup") { setup.cancel() }
+                } else {
+                    if !setup.verified {
+                        Button("Register & Enable") { setup.enable() }
                     }
-                case .enabled:
-                    Button("Disable") { updateRegistration(enable: false) }
-                        .disabled(isRequestPending)
-                    Button("Run simulation") { requestTest(dummy: false) }
-                        .disabled(isRequestPending)
-                    Button("Test Dummy Remote") { requestTest(dummy: true) }
-                        .disabled(isRequestPending)
-                case .requiresApproval:
-                    Button("Open Login Items") { SMAppService.openSystemSettingsLoginItems() }
-                    Button("Disable") { updateRegistration(enable: false) }
-                default:
-                    EmptyView()
+                    if setup.installed {
+                        Button("Unregister services") { Task { await setup.unregister() } }
+                    }
                 }
+                if !setup.message.isEmpty { Text(setup.message).textSelection(.enabled) }
             }
-            ExclusiveControl(agentEnabled: status == .enabled)
+            if status == .enabled {
+                HStack {
+                    Button("Run simulation") { requestTest(dummy: false) }
+                    Button("Test Dummy Remote") { requestTest(dummy: true) }
+                }.disabled(isRequestPending)
+                ExclusiveControl(agentEnabled: status == .enabled, setup: setup)
+            }
             if !details.isEmpty {
                 Text(details)
                     .textSelection(.enabled)
@@ -41,34 +40,14 @@ struct ContentView: View {
         }
         .formStyle(.grouped)
         .frame(minWidth: 420, minHeight: 320)
-        .onAppear { status = agent.status }
-        .onChange(of: scenePhase) {
-            if scenePhase == .active { status = agent.status }
-        }
-    }
-
-    private var statusText: String {
-        switch status {
-        case .notRegistered: "Disabled"
-        case .enabled: "Enabled"
-        case .requiresApproval: "Waiting for approval"
-        case .notFound: AgentRegistration.isBundled ? "Disabled" : "Launch agent missing"
-        @unknown default: "Unknown"
-        }
-    }
-
-    private func updateRegistration(enable: Bool) {
-        details = ""
-        do {
-            if enable {
-                try agent.register()
-            } else {
-                try agent.unregister()
+        .task {
+            setup.resumePending()
+            while !Task.isCancelled {
+                status = agent.status
+                setup.refresh()
+                try? await Task.sleep(for: .seconds(1))
             }
-        } catch {
-            details = error.localizedDescription
         }
-        status = agent.status
     }
 
     private func requestTest(dummy: Bool) {
@@ -95,7 +74,7 @@ struct ContentView: View {
             return
         }
         proxy.status { version, pid in
-            guard version == AgentEndpoint.protocolVersion || version == 2 || (!dummy && version == 1) else {
+            guard version == AgentEndpoint.protocolVersion || (2...3).contains(version) || (!dummy && version == 1) else {
                 finish("The background service uses an incompatible protocol version.")
                 return
             }
@@ -110,4 +89,8 @@ struct ContentView: View {
             }
         }
     }
+}
+
+#Preview {
+    ContentView()
 }

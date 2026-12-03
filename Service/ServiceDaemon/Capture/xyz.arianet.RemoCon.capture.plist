@@ -3,6 +3,6 @@
 <plist version="1.0"><dict>
     <key>Label</key><string>xyz.arianet.RemoCon.capture</string>
     <key>AssociatedBundleIdentifiers</key><array><string>xyz.arianet.RemoCon-macOS</string></array>
-    <key>BundleProgram</key><string>Contents/Helpers/RemoConCapture</string>
+    <key>BundleProgram</key><string>Contents/Helpers/ServiceDaemon.app/Contents/MacOS/ServiceDaemon</string>
     <key>MachServices</key><dict><key>9SC32G83UR.xyz.arianet.remocon.capture</key><true/></dict>
 </dict></plist>

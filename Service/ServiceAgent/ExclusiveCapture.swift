@@ -32,22 +32,25 @@ actor ExclusiveCapture {
 
     private func run() async {
         do {
-            try await RemoteProviderHost.withRC003Decoder { decode in
-                try Task.checkCancellation()
-                let link = NSXPCConnection(machServiceName: CaptureEndpoint.mach, options: .privileged)
-                link.setCodeSigningRequirement(CaptureEndpoint.helperRequirement)
-                link.remoteObjectInterface = NSXPCInterface(with: CaptureProtocol.self)
-                link.resume()
-                connection = link
-                defer { link.invalidate(); connection = nil }
+            try Task.checkCancellation()
+            let link = NSXPCConnection(machServiceName: CaptureEndpoint.mach, options: .privileged)
+            link.setCodeSigningRequirement(CaptureEndpoint.helperRequirement)
+            link.remoteObjectInterface = NSXPCInterface(with: CaptureProtocol.self)
+            link.resume()
+            connection = link
+            defer { link.invalidate(); connection = nil }
 
-                let _: Bool = try await RemoteProviderHost.request(link, by: .now() + 8) {
-                    (helper: CaptureProtocol, receive) in
-                    helper.acquire { message in
-                        if let message { receive(.failure(RemoteProviderHost.failure(message))) }
-                        else { receive(.success(true)) }
-                    }
+            let device: HIDDeviceIdentity = try await RemoteProviderHost.request(link, by: .now() + 8) {
+                (helper: CaptureProtocol, receive) in
+                helper.acquireDevice { vendor, product, transport, message in
+                    if let message { receive(.failure(RemoteProviderHost.failure(message))) }
+                    else if let vid = UInt16(exactly: vendor), let pid = UInt16(exactly: product) {
+                        receive(.success(HIDDeviceIdentity(vendorID: vid, productID: pid, transport: transport)))
+                    } else { receive(.failure(RemoteProviderHost.failure("Invalid HID device identity."))) }
                 }
+            }
+            try Task.checkCancellation()
+            try await RemoteProviderHost.withDecoder(for: device, catalog: ProviderCatalog()) { decode in
                 try Task.checkCancellation()
                 phase = "active"
                 var edges = 0

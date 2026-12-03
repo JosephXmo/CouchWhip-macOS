@@ -7,7 +7,7 @@ import subprocess
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("app", type=Path)
 args = parser.parse_args()
-agent = args.app / "Contents/Helpers/RemoConAgent.app/Contents/MacOS/RemoConAgent"
+agent = args.app / "Contents/Helpers/ServiceAgent.app/Contents/MacOS/ServiceAgent"
 fixtures = Path(__file__).resolve().parents[1] / "Fixtures/RC003"
 cases = {
     "up": "up", "down": "down", "left": "left", "right": "right", "select": "select",
@@ -19,7 +19,7 @@ for name, button in cases.items():
     expected = [f"{key} {edge}" for key in buttons for edge in ["down", "up"]]
     source = fixtures / f"{name}-confirmed.jsonl"
     with source.open() as stream:
-        run = subprocess.run([agent, "--decode-rc003"], stdin=stream, capture_output=True, text=True, timeout=20)
+        run = subprocess.run([agent, "--decode-hid"], stdin=stream, capture_output=True, text=True, timeout=20)
     if run.returncode or run.stdout.splitlines() != expected:
         raise SystemExit(f"{source.name}: {run.returncode} {run.stderr} {run.stdout}")
     print(f"{source.name}: {len(expected)} edges verified")
@@ -38,3 +38,11 @@ expected = ["up down", "left down", "up up", "left up"]
 if run.returncode or run.stdout.splitlines() != expected:
     raise SystemExit(f"Mixed report replay failed: {run.stderr} {run.stdout}")
 print("Mixed and repeated snapshots, vendor reports and EOF release verified")
+
+# Selection must depend on the device header. An unknown product cannot borrow the installed decoder.
+rows[0]["pid"] = 0
+run = subprocess.run([agent, "--decode-hid"], input=json.dumps(rows[0]) + "\n",
+                     capture_output=True, text=True, timeout=20)
+if run.returncode == 0 or "No bundled hidDecoder" not in run.stderr:
+    raise SystemExit(f"Unexpected result for an unmatched device: {run.stderr} {run.stdout}")
+print("Unmatched device rejected")

@@ -21,11 +21,19 @@ struct DummyRemote: AppExtension {
 }
 
 private final class DummyProvider: NSObject, RemoteProviderProtocol {
-    func describe(reply: @escaping (Int, Data) -> Void) {
-        let descriptor = ProviderDescriptor(
+    private let descriptor = ProviderDescriptor(
             model: "Dummy Remote", buttons: Set(DummyReplayCheck.buttons),
             capabilities: [.buttons, .microphone, .touchpad, .imu, .infraredReceive]
         )
+    func validateReplay(_ data: Data, reply: @escaping (String?) -> Void) {
+        do {
+            let events = try JSONDecoder().decode([RemoteInput].self, from: data)
+            _ = try DummyReplayCheck(descriptor: descriptor, events: events)
+            reply(nil)
+        } catch { reply(error.localizedDescription) }
+    }
+
+    func describe(reply: @escaping (Int, Data) -> Void) {
         reply(ProviderContract.version, (try? JSONEncoder().encode(descriptor)) ?? Data())
     }
 

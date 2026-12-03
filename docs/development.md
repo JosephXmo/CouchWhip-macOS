@@ -20,7 +20,7 @@ TEST_RUNNER_REMOCON_TEST_REGISTERED_AGENT=1 \
   -only-testing:RemoCon-macOSTests/RegisteredProviderTests test
 ```
 
-面板中的 **Enable** 注册服务。**Run simulation** 在 Agent 内部向会话送入一对键边沿和 160 个静音样本。**Test Dummy Remote** 会发现并启动独立扩展，读取它的样本、运行语音会话并检查产生的 WAV。诊断使用内存中的 F13 键记录器，每次调用都有自己的会话、输出和临时文件。面板只显示结果。AppleScript 的只读入口可用 `tell application id "xyz.arianet.RemoCon-macOS" to check agent status` 调用，这条命令可能唤起配置 App。
+面板中的 **Register & Enable** 注册用户 Agent 和系统 Daemon，并引导完成输入监控授权。**Run simulation** 在 Agent 内部向会话送入一对键边沿和 160 个静音样本。**Test Dummy Remote** 会发现并启动独立扩展，读取它的样本、运行语音会话并检查产生的 WAV。诊断使用内存中的 F13 键记录器，每次调用都有自己的会话、输出和临时文件。面板只显示结果。AppleScript 的只读入口可用 `tell application id "xyz.arianet.RemoCon-macOS" to check agent status` 调用，这条命令可能唤起配置 App。
 
 ## 关闭面板后导出一段音频
 

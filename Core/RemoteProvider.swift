@@ -3,6 +3,7 @@ import Foundation
 /// The version is negotiated before interpreting any provider-specific payload.
 @objc(RemoConRemoteProvider)
 public protocol RemoteProviderProtocol {
+    func validateReplay(_ events: Data, reply: @escaping (String?) -> Void)
     func describe(reply: @escaping (Int, Data) -> Void)
     /// One session per connection, one outstanding read at a time. The first read
     /// starts input. Invalidate the connection to cancel, or stop at the final batch.
@@ -10,7 +11,7 @@ public protocol RemoteProviderProtocol {
 }
 
 public enum ProviderContract {
-    public static let version = 1
+    public static let version = 2
 }
 
 public enum RemoteButton: String, Codable, CaseIterable, Hashable, Sendable {

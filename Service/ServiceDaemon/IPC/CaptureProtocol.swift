@@ -9,7 +9,8 @@ enum CaptureEndpoint {
 // One connection owns one exclusive session. Each read returns an ordered HIDReportBatch.
 @objc(RemoConCaptureProtocol)
 protocol CaptureProtocol {
-    func acquire(reply: @escaping (String?) -> Void)
+    func checkInputAccess(reply: @escaping (Bool, String?) -> Void)
+    func acquireDevice(reply: @escaping (Int, Int, String, String?) -> Void)
     func readReportBatch(reply: @escaping (Data?, String?) -> Void)
     func relinquish(reply: @escaping () -> Void)
 }

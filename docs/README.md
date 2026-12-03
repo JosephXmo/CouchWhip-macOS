@@ -8,7 +8,7 @@ RemoCon 的目标是让电视无线遥控器成为 Mac 上的按住说话输入�
 | --- | --- | --- |
 | 遥控器与协议 | 型号实现使用非 UI Generic Extension。共享类型、会话和协议在动态 Framework `Core` 中 | 接入物理型号时，确认配对、GATT 服务或 HID report、按键来源和麦克风编解码，再声明实测的能力 |
 | 系统输出 | `KeyboardOutput`、`VoiceAudioOutput` 是键盘和音频的交付接口。诊断可记录键状态和写入 WAV | 虚拟麦克风应作为 Core Audio 输入设备可选，并能交付末帧 |
-| 用户会话常驻服务 | Xcode target `Service` 生成 `LSBackgroundOnly` 的 `RemoConAgent.app`。launchd 管生命周期，Agent 主持型号扩展、处理会话并通过 XPC 接受控制 | 加入设备选择、断开重连和持久化映射后，关闭配置面板仍应保持输入 |
+| 用户会话常驻服务 | Xcode target `ServiceAgent` 生成 `LSBackgroundOnly` 的 `ServiceAgent.app`。launchd 管生命周期，Agent 主持型号扩展、处理会话并通过 XPC 接受控制 | 加入设备选择、断开重连和持久化映射后，关闭配置面板仍应保持输入 |
 | 配置与自动化 | `RemoCon-macOS.app` 负责启停后台服务、运行诊断，并通过 Apple Events 提供注册状态 | 在按键行为和设备能力稳定后设计映射编辑界面 |
 
 Framework 给 App、Agent 和扩展提供可导入的 Swift 模块。型号实现需要独立启动、发现和隔离，因而单独构建成 `.appex`。Action Extension 面向用户从其他应用对内容执行操作，当前型号发现采用 RemoCon 自定义扩展点。DriverKit 是涉及系统设备和相应 entitlement 时需要单独评估的路径。Dummy Remote 及本阶段的输出验证使用普通开发签名。物理蓝牙链路由 macOS 管理，未来的型号代码需要处理系统暴露的连接、订阅与协议能力。
@@ -18,8 +18,8 @@ Framework 给 App、Agent 和扩展提供可导入的 Swift 模块。型号实�
 ```mermaid
 flowchart TB
     UI["① RemoCon-macOS<br/>配置面板 · 用户进程"]
-    Agent["② RemoConAgent<br/>LaunchAgent · 用户进程"]
-    Capture["③ RemoConCapture<br/>LaunchDaemon · root 沙盒进程"]
+    Agent["② ServiceAgent<br/>LaunchAgent · 用户进程"]
+    Capture["③ ServiceDaemon<br/>LaunchDaemon · root 沙盒进程"]
     RC["④ RC003Remote<br/>型号扩展进程"]
     Dummy["⑤ DummyRemote<br/>测试扩展进程"]
     Remote(["RC003 实物遥控器"])
@@ -33,24 +33,24 @@ flowchart TB
     Agent -->|"Dummy 语音诊断"| Voice --> WAV
 ```
 
-源码按 `Service/LaunchAgent`、`Service/LaunchDaemon` 和 `Core` 组织。Xcode target 分别为 `Service`、`LaunchDaemon` 和 `Core`。用户作业标签为 `xyz.arianet.RemoCon.service`；宿主和扩展使用 `.Service` 签名标识。运行产物名为 `RemoConAgent.app` 和 `RemoConCapture`。升级已有安装时，在旧面板释放设备并注销旧作业与 helper，再从新版本注册。
+源码按 `Service/ServiceAgent`、`Service/ServiceDaemon` 和 `Core` 组织。Xcode target 分别为 `ServiceAgent`、`ServiceDaemon` 和 `Core`。用户作业标签为 `xyz.arianet.RemoCon.service`；宿主和扩展使用 `.Service` 签名标识。两个后台 App 通过 `LSBackgroundOnly` 运行，各自的 XPC 入口使用 `dispatchMain()`。系统 LaunchDaemon 的 `BundleProgram` 指向 `Contents/Helpers/ServiceDaemon.app/Contents/MacOS/ServiceDaemon`，图标资源位于 ServiceDaemon 的 `Assets.xcassets/AppIcon.appiconset`。升级已有安装时，在旧面板释放设备并注销旧作业与 helper，再从新版本注册。
 
 ① 至 ⑤ 各有自己的 Mach-O 可执行文件（`MH_EXECUTE`）。主 App 通过 `SMAppService` 注册用户 Agent 和系统采集 helper；launchd 管理二者的生命周期。Agent 使用 ExtensionFoundation 按需启动两类型号扩展。配置面板可以退出，RC003 的独占和解码仍由 Agent 管理。
 
 | 构建产物 | 可执行文件或加载方式 |
 | --- | --- |
 | ① 配置 App | `Contents/MacOS/RemoCon-macOS` |
-| ② 用户 Agent（Xcode target `Service`） | `Contents/Helpers/RemoConAgent.app/Contents/MacOS/RemoConAgent` |
-| ③ 系统采集 helper | `Contents/Helpers/RemoConCapture` |
+| ② 用户 Agent（Xcode target `ServiceAgent`） | `Contents/Helpers/ServiceAgent.app/Contents/MacOS/ServiceAgent` |
+| ③ 系统采集 helper | `Contents/Helpers/ServiceDaemon.app/Contents/MacOS/ServiceDaemon` |
 | ④、⑤ 型号扩展 | 均在 **Agent 包内**的 `Contents/Extensions/` 下。二进制分别为 `RC003Remote.appex/Contents/MacOS/RC003Remote` 和 `DummyRemote.appex/Contents/MacOS/DummyRemote` |
 | `Core.framework` | 动态库 `Versions/A/Core`（`MH_DYLIB`），由配置 App、Agent 和两个扩展加载 |
 | `RemoConAudio.driver` | 单独构建的 HAL 插件，二进制为 `Contents/MacOS/RemoConAudio`，由音频插件宿主加载。已通过独立宿主回环验证，Agent 实时送音仍待接入 |
 
 实机 RC003 当前链路截止到逻辑按键与面板状态。开发工具 `rc003-capture` 可单独编译，在手动管道中向 Agent 的 `--decode-rc003` 入口提供 JSONL。[RC003](rc003.md) · [HAL 插件](virtual-microphone.md)
 
-配置 App 的 `Contents/Library/LaunchAgents/xyz.arianet.RemoCon.service.plist` 声明用户作业，`BundleProgram` 指向 `Contents/Helpers/RemoConAgent.app/Contents/MacOS/RemoConAgent`。Agent 在用户的 Mach 服务上监听。面板和 Agent 分别校验对端的 bundle identifier 与签名团队。XPC 负责跨进程通信，`RunAtLoad` 和 `KeepAlive` 由 launchd 执行。AppleScript 的 `check agent status` 查询 `SMAppService.status`，连接到活进程则要使用 Agent 的 `status` RPC。[作业定义](../Service/LaunchAgent/xyz.arianet.RemoCon.service.plist) · [Agent 接口](../Core/AgentProtocol.swift) · [脚本字典](../RemoCon-macOS/RemoCon.sdef)
+配置 App 的 `Contents/Library/LaunchAgents/xyz.arianet.RemoCon.service.plist` 声明用户作业，`BundleProgram` 指向 `Contents/Helpers/ServiceAgent.app/Contents/MacOS/ServiceAgent`。Agent 在用户的 Mach 服务上监听。面板和 Agent 分别校验对端的 bundle identifier 与签名团队。XPC 负责跨进程通信，`RunAtLoad` 和 `KeepAlive` 由 launchd 执行。AppleScript 的 `check agent status` 查询 `SMAppService.status`，连接到活进程则要使用 Agent 的 `status` RPC。[作业定义](../Service/ServiceAgent/xyz.arianet.RemoCon.service.plist) · [Agent 接口](../Core/AgentProtocol.swift) · [脚本字典](../RemoCon-macOS/RemoCon.sdef)
 
-先前在 macOS 27.2.1 上用命令行 Agent 观察配置 App 的扩展点，ExtensionKit 返回 `Code=16`，消息为 `Host is not entitled observe`。同一作业改为启动后台应用，由该应用定义扩展点并内嵌 provider 后，配置 App 退出时发现和冷启动均成功。对应的产品布局见工程设置。`DummyRemote.appex` 位于 **Agent 自己**的 `Contents/Extensions`，共享 Framework 位于外层 App 的 `Contents/Frameworks`。扩展点采用 `.application` 作用域，目前支持随宿主签名与分发的扩展。第三方独立安装、审批和版本兼容属于后续设计。[宿主定义](../Service/LaunchAgent/RemoteProviderPoint.swift) · [Apple ExtensionFoundation](https://developer.apple.com/documentation/extensionfoundation)
+先前在 macOS 27.2.1 上用命令行 Agent 观察配置 App 的扩展点，ExtensionKit 返回 `Code=16`，消息为 `Host is not entitled observe`。同一作业改为启动后台应用，由该应用定义扩展点并内嵌 provider 后，配置 App 退出时发现和冷启动均成功。对应的产品布局见工程设置。`DummyRemote.appex` 位于 **Agent 自己**的 `Contents/Extensions`，共享 Framework 位于外层 App 的 `Contents/Frameworks`。扩展点采用 `.application` 作用域，目前支持随宿主签名与分发的扩展。第三方独立安装、审批和版本兼容属于后续设计。[宿主定义](../Service/ServiceAgent/RemoteProviderPoint.swift) · [Apple ExtensionFoundation](https://developer.apple.com/documentation/extensionfoundation)
 
 ## 后台服务与型号扩展的职责（设计取舍）
 
@@ -58,13 +58,21 @@ flowchart TB
 
 型号扩展在普通用户上下文中执行。RC003Remote 已维护上一帧的按键集合，从 HID 快照产生按下和释放事件。后续型号相关职责包括识别设备能力、解释协议状态、组装语音分片，以及在确认编码后输出 PCM。应用选择什么按键映射、何时启动听写、把 PCM 交给哪个输出，统一由 Agent 决定。ExtensionFoundation 负责扩展生命周期，嵌入关系本身不会传递 root 身份。当前扩展点只接受随宿主分发的 provider。
 
-**原始报告跨进程保留边界。** LaunchDaemon 捕获原始输入，按 ID、长度和原始字节组批。Agent 按顺序交付，RC003Remote 解释键盘报告的槽位、变化和释放。设备准入、队列容量和会话所有权归 LaunchDaemon。现有 Dummy 是合成事件源，可继续验证会话和输出；物理报告解码由实机样本回放验证。[采集](../Service/LaunchDaemon/Capture/main.swift) · [Agent](../Service/LaunchAgent/ExclusiveCapture.swift) · [型号解码](../RC003Remote/RC003Remote.swift)
+**原始报告跨进程保留边界。** LaunchDaemon 捕获原始输入，按 ID、长度和原始字节组批。Agent 按顺序交付，RC003Remote 解释键盘报告的槽位、变化和释放。设备准入、队列容量和会话所有权归 LaunchDaemon。现有 Dummy 是合成事件源，可继续验证会话和输出；物理报告解码由实机样本回放验证。[采集](../Service/ServiceDaemon/Capture/ServiceDaemon.swift) · [Agent](../Service/ServiceAgent/ExclusiveCapture.swift) · [型号解码](../RC003Remote/RC003Remote.swift)
 
 **语音传输仍需真机测量。** RC003 描述符还声明厂商页 `0xFF00` 的输入报告 ID 6、7、8，各有 120 字节载荷。之前带前后上键标记的原始 HID 采集只观察到语音键的 F5 边沿。下一项实验应对照按键时间窗检查厂商 HID 报告及 BLE GATT 服务、特征和通知，再核对是否需要语音启动握手。GATT 优先从用户态 Agent 验证，型号扩展提供协议细节。取得真机音频并验证解码后再接入已有 PCM 输出。[描述符](../Fixtures/RC003/descriptor.jsonl) · [带对照的语音记录](../Fixtures/RC003/voice-control-confirmed.jsonl)
 
+## 型号扩展的选择和打包
+
+ServiceAgent 单独构建时只依赖 Core。外层 RemoCon-macOS target 决定发行哪些 provider：它构建目标扩展，在 Assemble Bundled Provider Host 阶段将显式列出的签名产物放进宿主副本的 Contents/Extensions，重新签署该副本，然后完成外层 App 签名。单独构建的宿主可用于检查基础设施。运行带型号的回放或硬件测试时使用完整应用里的宿主。
+
+每个扩展随包提供 `Provider.plist`。版本 1 支持 `hidDecoder`（按 transport、vendorID、productID 精确匹配）和 `voiceFixture`（有限语音测试源）。ServiceAgent 扫描自身包中的清单，选择唯一匹配，再通过原有 application 作用域的 ExtensionFoundation Monitor 获取可运行的身份。零匹配或多匹配会产生错误。获取真实独占设备时，ServiceDaemon 返回 IOHID 属性供匹配；旧 JSONL 回放缺少 transport 时按原采集器的 BLE 语义读取。设备准入仍由系统 helper 独立校验。
+
+新增同类 provider 时，维护扩展自己的清单、实现，以及外层发行 target 的依赖与打包输入。增加一种新的协议角色才需要扩展 Core 与宿主之间的契约。[清单格式](../Core/ProviderManifest.swift) · [选择逻辑](../Core/ProviderCatalog.swift)
+
 ## 从能力发现到语音交付
 
-面板和 Agent 使用第 3 版控制协议，可查询、开始和停止 RC003 独占会话。Agent 和 provider 独立协商第 1 版数据协议。启动 provider 后，Agent 先调用 `describe` 取得型号、按钮集合与能力，再在同一条连接上以 UUID 标识会话，一次发起一个 `readInput`。回复含 session、provider PID、事件数组和 `isFinal`。Agent 对照连接上实际的 PID 与会话标识再消费数据。当前 Dummy 诊断按固定 bundle ID 选择扩展，5 秒交换期限、64 批上限和单批 64 KiB 是这段有限回放的约束。持续遥控器输入需要独立的空闲和重连策略。[接口和事件](../Core/RemoteProvider.swift) · [Agent 读取循环](../Service/LaunchAgent/RemoteProviderHost.swift)
+面板和 Agent 使用第 4 版控制协议，可查询、开始和停止 RC003 独占会话。HID 解码协议为第 1 版，语音 fixture 协议为第 2 版。启动 provider 后，Agent 先调用 `describe` 取得型号、按钮集合与能力，再在同一条连接上以 UUID 标识会话，一次发起一个 `readInput`。回复含 session、provider PID、事件数组和 `isFinal`。Agent 对照连接上实际的 PID 与会话标识再消费数据。语音诊断由已选的 fixture provider 校验回放内容，5 秒交换期限、64 批上限和单批 64 KiB 是这段有限回放的约束。持续遥控器输入需要独立的空闲和重连策略。[接口和事件](../Core/RemoteProvider.swift) · [Agent 读取循环](../Service/ServiceAgent/RemoteProviderHost.swift)
 
 | 输入 | 单位与行为 |
 | --- | --- |

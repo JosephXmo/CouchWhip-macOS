@@ -15,8 +15,8 @@
             buildForAnalyzing = "YES">
             <BuildableReference
                BuildableIdentifier = "primary"
-               BlueprintIdentifier = "8157D56F30B97D85009F0F46"
-               BuildableName = "RemoConAgent.app"
+               BlueprintIdentifier = "744F1A9739204137A95EED36"
+               BuildableName = "ServiceDaemon.app"
                ReferencedContainer = "container:RemoCon-macOS.xcodeproj">
             </BuildableReference>
          </BuildActionEntry>
@@ -44,8 +44,8 @@
          runnableDebuggingMode = "0">
          <BuildableReference
             BuildableIdentifier = "primary"
-            BlueprintIdentifier = "8157D56F30B97D85009F0F46"
-            BuildableName = "RemoConAgent.app"
+            BlueprintIdentifier = "744F1A9739204137A95EED36"
+            BuildableName = "ServiceDaemon.app"
             ReferencedContainer = "container:RemoCon-macOS.xcodeproj">
          </BuildableReference>
       </BuildableProductRunnable>
@@ -60,8 +60,8 @@
          runnableDebuggingMode = "0">
          <BuildableReference
             BuildableIdentifier = "primary"
-            BlueprintIdentifier = "8157D56F30B97D85009F0F46"
-            BuildableName = "RemoConAgent.app"
+            BlueprintIdentifier = "744F1A9739204137A95EED36"
+            BuildableName = "ServiceDaemon.app"
             ReferencedContainer = "container:RemoCon-macOS.xcodeproj">
          </BuildableReference>
       </BuildableProductRunnable>

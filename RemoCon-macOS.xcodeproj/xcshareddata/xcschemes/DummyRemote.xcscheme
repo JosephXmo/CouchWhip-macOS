@@ -42,7 +42,7 @@
             <BuildableReference
                BuildableIdentifier = "primary"
                BlueprintIdentifier = "8157D56F30B97D85009F0F46"
-               BuildableName = "RemoConAgent.app"
+               BuildableName = "ServiceAgent.app"
                ReferencedContainer = "container:RemoCon-macOS.xcodeproj">
             </BuildableReference>
          </BuildActionEntry>

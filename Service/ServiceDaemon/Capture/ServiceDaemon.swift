@@ -25,11 +25,23 @@ private final class Lease: NSObject, CaptureProtocol {
         return active == uid && uid != 0
     }
 
-    func acquire(reply: @escaping (String?) -> Void) {
+    private var refreshOnDisconnect = false
+
+    func checkInputAccess(reply: @escaping (Bool, String?) -> Void) {
         captureQueue.async {
-            if let failure = self.failure { reply(failure); return }
-            guard self.isConsoleUser else { reply("Only the active login session can capture RC003."); return }
-            guard Self.owner == nil else { reply("RC003 is already in use."); return }
+            guard self.isConsoleUser else { reply(false, "Only the active console user can check capture access."); return }
+            let allowed = IOHIDCheckAccess(kIOHIDRequestTypeListenEvent) == kIOHIDAccessTypeGranted
+            self.refreshOnDisconnect = !allowed
+            reply(allowed, nil)
+        }
+    }
+
+    func acquireDevice(reply: @escaping (Int, Int, String, String?) -> Void) {
+        captureQueue.async {
+            func reject(_ message: String) { reply(0, 0, "", message) }
+            if let failure = self.failure { reject(failure); return }
+            guard self.isConsoleUser else { reject("Only the active login session can capture RC003."); return }
+            guard Self.owner == nil else { reject("RC003 is already in use."); return }
 
             let manager = IOHIDManagerCreate(nil, 0)
             let match: [String: Any] = [kIOHIDVendorIDKey: 0x2717, kIOHIDProductIDKey: 0x32B8,
@@ -37,14 +49,21 @@ private final class Lease: NSObject, CaptureProtocol {
             IOHIDManagerSetDeviceMatching(manager, match as CFDictionary)
             let devices = IOHIDManagerCopyDevices(manager) as? Set<IOHIDDevice> ?? []
             guard devices.count == 1, let device = devices.first else {
-                reply("Expected one connected RC003. Found \(devices.count).")
+                reject("Expected one connected RC003. Found \(devices.count).")
                 return
             }
             guard let capacity = IOHIDDeviceGetProperty(device, kIOHIDMaxInputReportSizeKey as CFString) as? Int,
-                  (1...HIDReportBatch.maxReportBytes).contains(capacity) else { reply("Invalid RC003 report descriptor."); return }
+                  (1...HIDReportBatch.maxReportBytes).contains(capacity) else { reject("Invalid RC003 report descriptor."); return }
+            guard let vendor = IOHIDDeviceGetProperty(device, kIOHIDVendorIDKey as CFString) as? Int,
+                  let product = IOHIDDeviceGetProperty(device, kIOHIDProductIDKey as CFString) as? Int,
+                  let transport = IOHIDDeviceGetProperty(device, kIOHIDTransportKey as CFString) as? String else {
+                reject("Missing HID device identity.")
+                return
+            }
             let status = IOHIDDeviceOpen(device, IOOptionBits(kIOHIDOptionsTypeSeizeDevice))
             guard status == kIOReturnSuccess else {
-                reply(String(format: "Exclusive open failed (0x%08x), ListenEvent access %d. Check Input Monitoring and HID device access for RemoConCapture.", status, IOHIDCheckAccess(kIOHIDRequestTypeListenEvent).rawValue))
+                self.refreshOnDisconnect = IOHIDCheckAccess(kIOHIDRequestTypeListenEvent) != kIOHIDAccessTypeGranted
+                reject(String(format: "Exclusive open failed (0x%08x), ListenEvent access %d. Check Input Monitoring and HID device access for ServiceDaemon.", status, IOHIDCheckAccess(kIOHIDRequestTypeListenEvent).rawValue))
                 return
             }
             let buffer = UnsafeMutablePointer<UInt8>.allocate(capacity: capacity)
@@ -92,7 +111,7 @@ private final class Lease: NSObject, CaptureProtocol {
             }
             self.watchdog = timer
             timer.resume()
-            reply(nil)
+            reply(vendor, product, transport, nil)
         }
     }
 
@@ -118,7 +137,12 @@ private final class Lease: NSObject, CaptureProtocol {
         captureQueue.async { self.close("Capture stopped."); reply() }
     }
 
-    func invalidate() { captureQueue.async { self.close("Agent disconnected.") } }
+    func invalidate() {
+        captureQueue.async {
+            self.close("Agent disconnected.")
+            if self.refreshOnDisconnect && Self.owner == nil { exit(EXIT_SUCCESS) }
+        }
+    }
 
     private func close(_ reason: String) {
         failure = reason
@@ -136,7 +160,23 @@ private final class Lease: NSObject, CaptureProtocol {
     }
 }
 
-private final class Service: NSObject, NSXPCListenerDelegate {
+@main
+private final class ServiceDaemon: NSObject, NSXPCListenerDelegate {
+    static func main() {
+        if geteuid() != 0 {
+            if IOHIDCheckAccess(kIOHIDRequestTypeListenEvent) != kIOHIDAccessTypeGranted {
+                _ = IOHIDRequestAccess(kIOHIDRequestTypeListenEvent)
+            }
+            return
+        }
+        let delegate = ServiceDaemon()
+        let listener = NSXPCListener(machServiceName: CaptureEndpoint.mach)
+        listener.setConnectionCodeSigningRequirement(CaptureEndpoint.agentRequirement)
+        listener.delegate = delegate
+        listener.resume()
+        withExtendedLifetime((delegate, listener)) { dispatchMain() }
+    }
+
     func listener(_ listener: NSXPCListener, shouldAcceptNewConnection connection: NSXPCConnection) -> Bool {
         let lease = Lease(uid: connection.effectiveUserIdentifier)
         connection.exportedInterface = NSXPCInterface(with: CaptureProtocol.self)
@@ -147,10 +187,3 @@ private final class Service: NSObject, NSXPCListenerDelegate {
         return true
     }
 }
-
-private let service = Service()
-let listener = NSXPCListener(machServiceName: CaptureEndpoint.mach)
-listener.setConnectionCodeSigningRequirement(CaptureEndpoint.agentRequirement)
-listener.delegate = service
-listener.resume()
-dispatchMain()

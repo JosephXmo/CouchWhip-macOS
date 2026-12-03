@@ -100,7 +100,7 @@ int main(int argc, char **argv) {
     IOHIDDeviceRegisterInputValueCallback(device, value, NULL);
     IOHIDDeviceRegisterRemovalCallback(device, removed, NULL);
     IOHIDDeviceScheduleWithRunLoop(device, CFRunLoopGetCurrent(), kCFRunLoopDefaultMode);
-    printf("{\"event\":\"ready\",\"button\":\"%s\",\"vid\":10007,\"pid\":12984,\"exclusive\":%s,\"reportCapacity\":%d}\n", label, exclusive ? "true" : "false", capacity);
+    printf("{\"event\":\"ready\",\"button\":\"%s\",\"transport\":\"Bluetooth Low Energy\",\"vid\":10007,\"pid\":12984,\"exclusive\":%s,\"reportCapacity\":%d}\n", label, exclusive ? "true" : "false", capacity);
     CFRunLoopRunInMode(kCFRunLoopDefaultMode, seconds, false);
     IOHIDDeviceUnscheduleFromRunLoop(device, CFRunLoopGetCurrent(), kCFRunLoopDefaultMode);
     IOHIDDeviceClose(device, options);
