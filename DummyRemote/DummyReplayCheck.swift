@@ -42,6 +42,8 @@ struct DummyReplayCheck {
             case .touch: touches.append(event)
             case .motion: motion.append(event)
             case .infrared: infrared.append(event)
+            @unknown default:
+                throw CocoaError(.coderReadCorrupt, userInfo: [NSLocalizedDescriptionKey: "Unsupported input in the dummy replay."])
             }
         }
         try require(pressed.isEmpty && released == descriptor.buttons && sampleCount == 1600, "Incomplete button or microphone replay.")

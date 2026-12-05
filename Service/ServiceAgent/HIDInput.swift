@@ -11,7 +11,7 @@ extension RemoteProviderHost {
               let productID = source.pid.flatMap(UInt16.init(exactly:)) else { throw failure("Invalid HID capture header.") }
         // The original capture tool recorded BLE devices exclusively and omitted transport.
         let device = HIDDeviceIdentity(vendorID: vendorID, productID: productID, transport: source.transport ?? "Bluetooth Low Energy")
-        try await withDecoder(for: device, catalog: catalog) { exchange in
+        try await withDecoder(for: device, catalog: catalog) { _, _, exchange in
             func output(_ id: Int?, _ bytes: Data) async throws {
                 for event in try await exchange(id, bytes) {
                     if case let .button(button, pressed) = event {
@@ -41,7 +41,8 @@ extension RemoteProviderHost {
 
     typealias DecodeReport = (Int?, Data) async throws -> [RemoteInput]
 
-    static func withDecoder(for device: HIDDeviceIdentity, catalog: ProviderCatalog, _ body: (DecodeReport) async throws -> Void) async throws {
+    static func withDecoder(for device: HIDDeviceIdentity, catalog: ProviderCatalog, onDecoderLost: @escaping () -> Void = {},
+                            _ body: (String, ProviderDescriptor, DecodeReport) async throws -> Void) async throws {
         let entry = try catalog.select(.hidDecoder, device: device)
         let identity = try await identity(for: entry)
         let process = try await AppExtensionProcess(configuration: .init(appExtensionIdentity: identity))
@@ -49,6 +50,8 @@ extension RemoteProviderHost {
         let connection = try process.makeXPCConnection()
         defer { connection.invalidate() }
         connection.remoteObjectInterface = NSXPCInterface(with: HIDRemoteDecoderProtocol.self)
+        connection.interruptionHandler = onDecoderLost
+        connection.invalidationHandler = onDecoderLost
         connection.resume()
         let (version, metadata): (Int, Data) = try await request(connection, by: .now() + 5) {
             (provider: HIDRemoteDecoderProtocol, receive) in
@@ -71,7 +74,7 @@ extension RemoteProviderHost {
             }
             return try JSONDecoder().decode([RemoteInput].self, from: data)
         }
-        try await body(exchange)
+        try await body(entry.identifier, descriptor, exchange)
     }
 }
 

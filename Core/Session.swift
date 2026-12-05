@@ -1,6 +1,6 @@
 import Foundation
 
-public struct RemoteSessionID: Hashable, Sendable {
+public struct RemoteSessionID: Codable, Hashable, Sendable {
     public let deviceID: String
     public let generation: UUID
 

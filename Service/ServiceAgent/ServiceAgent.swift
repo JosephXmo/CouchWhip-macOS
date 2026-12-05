@@ -2,7 +2,9 @@ import Foundation
 import Core
 
 final class ServiceAgent: NSObject, RemoConAgentProtocol {
-    private let capture = ExclusiveCapture()
+    private let capture: ExclusiveCapture
+
+    init(bus: RemoteEventBus) { capture = ExclusiveCapture(bus: bus) }
 
     func checkCaptureAccess(reply: @escaping (Bool, NSError?) -> Void) {
         Task {

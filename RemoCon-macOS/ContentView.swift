@@ -32,6 +32,7 @@ struct ContentView: View {
                     Button("Test Dummy Remote") { requestTest(dummy: true) }
                 }.disabled(isRequestPending)
                 ExclusiveControl(agentEnabled: status == .enabled, setup: setup)
+                RemoteEventPanel()
             }
             if !details.isEmpty {
                 Text(details)

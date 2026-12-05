@@ -42,15 +42,15 @@ flowchart TB
 | ① 配置 App | `Contents/MacOS/RemoCon-macOS` |
 | ② 用户 Agent（Xcode target `ServiceAgent`） | `Contents/Helpers/ServiceAgent.app/Contents/MacOS/ServiceAgent` |
 | ③ 系统采集 helper | `Contents/Helpers/ServiceDaemon.app/Contents/MacOS/ServiceDaemon` |
-| ④、⑤ 型号扩展 | 均在 **Agent 包内**的 `Contents/Extensions/` 下。二进制分别为 `RC003Remote.appex/Contents/MacOS/RC003Remote` 和 `DummyRemote.appex/Contents/MacOS/DummyRemote` |
+| ④、⑤ 型号扩展 | 以独立的 `.appex` 交付。二进制分别为 `RC003Remote.appex/Contents/MacOS/RC003Remote` 和 `DummyRemote.appex/Contents/MacOS/DummyRemote` |
 | `Core.framework` | 动态库 `Versions/A/Core`（`MH_DYLIB`），由配置 App、Agent 和两个扩展加载 |
-| `RemoConAudio.driver` | 单独构建的 HAL 插件，二进制为 `Contents/MacOS/RemoConAudio`，由音频插件宿主加载。已通过独立宿主回环验证，Agent 实时送音仍待接入 |
+| `RemoConAudio.driver` | 主 App 的 `Contents/PlugIns` 携带 HAL 插件，二进制为 `Contents/MacOS/RemoConAudio`，由音频插件宿主加载。已通过独立宿主回环验证，Agent 实时送音仍待接入 |
 
 实机 RC003 当前链路截止到逻辑按键与面板状态。开发工具 `rc003-capture` 可单独编译，在手动管道中向 Agent 的 `--decode-rc003` 入口提供 JSONL。[RC003](rc003.md) · [HAL 插件](virtual-microphone.md)
 
 配置 App 的 `Contents/Library/LaunchAgents/xyz.arianet.RemoCon.service.plist` 声明用户作业，`BundleProgram` 指向 `Contents/Helpers/ServiceAgent.app/Contents/MacOS/ServiceAgent`。Agent 在用户的 Mach 服务上监听。面板和 Agent 分别校验对端的 bundle identifier 与签名团队。XPC 负责跨进程通信，`RunAtLoad` 和 `KeepAlive` 由 launchd 执行。AppleScript 的 `check agent status` 查询 `SMAppService.status`，连接到活进程则要使用 Agent 的 `status` RPC。[作业定义](../Service/ServiceAgent/xyz.arianet.RemoCon.service.plist) · [Agent 接口](../Core/AgentProtocol.swift) · [脚本字典](../RemoCon-macOS/RemoCon.sdef)
 
-先前在 macOS 27.2.1 上用命令行 Agent 观察配置 App 的扩展点，ExtensionKit 返回 `Code=16`，消息为 `Host is not entitled observe`。同一作业改为启动后台应用，由该应用定义扩展点并内嵌 provider 后，配置 App 退出时发现和冷启动均成功。对应的产品布局见工程设置。`DummyRemote.appex` 位于 **Agent 自己**的 `Contents/Extensions`，共享 Framework 位于外层 App 的 `Contents/Frameworks`。扩展点采用 `.application` 作用域，目前支持随宿主签名与分发的扩展。第三方独立安装、审批和版本兼容属于后续设计。[宿主定义](../Service/ServiceAgent/RemoteProviderPoint.swift) · [Apple ExtensionFoundation](https://developer.apple.com/documentation/extensionfoundation)
+先前在 macOS 27.2.1 上用命令行 Agent 观察配置 App 的扩展点，ExtensionKit 返回 `Code=16`，消息为 `Host is not entitled observe`。同一作业改为启动后台应用，由该应用定义扩展点并内嵌 provider 后，配置 App 退出时发现和冷启动均成功。该实验采用内嵌驱动的开发构建。当时 `DummyRemote.appex` 位于 **Agent 自己**的 `Contents/Extensions`，共享 Framework 位于外层 App 的 `Contents/Frameworks`。扩展点采用 `.application` 作用域，目前支持随宿主签名与分发的扩展。第三方独立安装、审批和版本兼容属于后续设计。[宿主定义](../Service/ServiceAgent/RemoteProviderPoint.swift) · [Apple ExtensionFoundation](https://developer.apple.com/documentation/extensionfoundation)
 
 ## 后台服务与型号扩展的职责（设计取舍）
 
@@ -64,11 +64,11 @@ flowchart TB
 
 ## 型号扩展的选择和打包
 
-ServiceAgent 单独构建时只依赖 Core。外层 RemoCon-macOS target 决定发行哪些 provider：它构建目标扩展，在 Assemble Bundled Provider Host 阶段将显式列出的签名产物放进宿主副本的 Contents/Extensions，重新签署该副本，然后完成外层 App 签名。单独构建的宿主可用于检查基础设施。运行带型号的回放或硬件测试时使用完整应用里的宿主。
+主 App 的 Embed Agent 阶段引用 Products 下的 ServiceAgent.app 与 ServiceDaemon.app，Embed Frameworks 嵌入 Core.framework，Embed Audio Driver 将 RemoConAudio.driver 放入 Contents/PlugIns。两个型号扩展各自拥有独立 scheme，只依赖 Core。每个扩展在自己的 Contents/Frameworks 携带运行所需的 Core。第三方可使用带 Swift 模块接口的 Core.xcframework 在自己的 Xcode 工程中构建型号驱动。[构建与 SDK 导出](development.md#交付包与独立型号驱动)
 
 每个扩展随包提供 `Provider.plist`。版本 1 支持 `hidDecoder`（按 transport、vendorID、productID 精确匹配）和 `voiceFixture`（有限语音测试源）。ServiceAgent 扫描自身包中的清单，选择唯一匹配，再通过原有 application 作用域的 ExtensionFoundation Monitor 获取可运行的身份。零匹配或多匹配会产生错误。获取真实独占设备时，ServiceDaemon 返回 IOHID 属性供匹配；旧 JSONL 回放缺少 transport 时按原采集器的 BLE 语义读取。设备准入仍由系统 helper 独立校验。
 
-新增同类 provider 时，维护扩展自己的清单、实现，以及外层发行 target 的依赖与打包输入。增加一种新的协议角色才需要扩展 Core 与宿主之间的契约。[清单格式](../Core/ProviderManifest.swift) · [选择逻辑](../Core/ProviderCatalog.swift)
+新增型号时，开发者维护自己的扩展 target、实现及清单。由主面板安装独立构件、再由 Agent 发现并启动的流程留待下一阶段。增加一种新的协议角色才需要扩展 Core 与宿主之间的契约。[清单格式](../Core/ProviderManifest.swift) · [选择逻辑](../Core/ProviderCatalog.swift)
 
 ## 从能力发现到语音交付
 

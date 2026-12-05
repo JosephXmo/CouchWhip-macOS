@@ -37,8 +37,21 @@ private final class Lease: NSObject, CaptureProtocol {
     }
 
     func acquireDevice(reply: @escaping (Int, Int, String, String?) -> Void) {
+        acquire { device, error in
+            reply(Int(device?.vendorID ?? 0), Int(device?.productID ?? 0), device?.transport ?? "", error)
+        }
+    }
+
+    func acquireDeviceInfo(reply: @escaping (Data?, String?) -> Void) {
+        acquire { device, error in
+            do { reply(try device.map { try JSONEncoder().encode($0) }, error) }
+            catch { reply(nil, error.localizedDescription) }
+        }
+    }
+
+    private func acquire(_ reply: @escaping (CapturedHIDDevice?, String?) -> Void) {
         captureQueue.async {
-            func reject(_ message: String) { reply(0, 0, "", message) }
+            func reject(_ message: String) { reply(nil, message) }
             if let failure = self.failure { reject(failure); return }
             guard self.isConsoleUser else { reject("Only the active login session can capture RC003."); return }
             guard Self.owner == nil else { reject("RC003 is already in use."); return }
@@ -60,6 +73,17 @@ private final class Lease: NSObject, CaptureProtocol {
                 reject("Missing HID device identity.")
                 return
             }
+            // IOHID owns this identity. No HID-to-CoreBluetooth correlation is assumed.
+            let physical = IOHIDDeviceGetProperty(device, kIOHIDPhysicalDeviceUniqueIDKey as CFString) as? String
+            var registryID: UInt64 = 0
+            let deviceID: String
+            if let physical, !physical.isEmpty {
+                deviceID = "hid:" + physical
+            } else if IORegistryEntryGetRegistryEntryID(IOHIDDeviceGetService(device), &registryID) == KERN_SUCCESS {
+                deviceID = "ioreg:" + String(registryID)
+            } else { reject("Missing HID instance identifier."); return }
+            let info = CapturedHIDDevice(vendorID: UInt16(vendor), productID: UInt16(product), transport: transport,
+                                         deviceID: deviceID, name: IOHIDDeviceGetProperty(device, kIOHIDProductKey as CFString) as? String)
             let status = IOHIDDeviceOpen(device, IOOptionBits(kIOHIDOptionsTypeSeizeDevice))
             guard status == kIOReturnSuccess else {
                 self.refreshOnDisconnect = IOHIDCheckAccess(kIOHIDRequestTypeListenEvent) != kIOHIDAccessTypeGranted
@@ -111,7 +135,7 @@ private final class Lease: NSObject, CaptureProtocol {
             }
             self.watchdog = timer
             timer.resume()
-            reply(vendor, product, transport, nil)
+            reply(info, nil)
         }
     }
 

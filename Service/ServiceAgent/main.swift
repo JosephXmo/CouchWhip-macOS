@@ -2,7 +2,8 @@ import Foundation
 import Core
 
 final class ServiceAgentDelegate: NSObject, NSXPCListenerDelegate {
-    private let service = ServiceAgent()
+    private let service: ServiceAgent
+    init(bus: RemoteEventBus) { service = ServiceAgent(bus: bus) }
 
     func listener(
         _ listener: NSXPCListener,
@@ -52,7 +53,14 @@ if arguments.first == "--test-dummy-remote" {
     dispatchMain()
 }
 
-let delegate = ServiceAgentDelegate()
+let bus = RemoteEventBus()
+let eventDelegate = RemoteEventListener(bus: bus)
+let events = NSXPCListener(machServiceName: RemoteEventEndpoint.machServiceName)
+events.setConnectionCodeSigningRequirement(AgentEndpoint.appRequirement)
+events.delegate = eventDelegate
+events.resume()
+
+let delegate = ServiceAgentDelegate(bus: bus)
 let listener = NSXPCListener(machServiceName: AgentEndpoint.machServiceName)
 listener.setConnectionCodeSigningRequirement(AgentEndpoint.appRequirement)
 listener.delegate = delegate

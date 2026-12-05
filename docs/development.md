@@ -11,7 +11,7 @@ xcodebuild -project RemoCon-macOS.xcodeproj -scheme RemoCon-macOS \
   -destination 'platform=macOS' -derivedDataPath "$remocon_build" test
 ```
 
-常规测试覆盖音频结束与松键的顺序、中断后旧会话数据的处理，以及 Dummy 回放对错误按键和静音数据的拒绝。注册测试按需运行。要覆盖 App → 正式 LaunchAgent → 扩展，可在同一终端执行以下命令。该测试临时注册并在结束时注销服务。已有注册时会跳过，Xcode 测试日志会显示这一状态。[注册集成测试](../RemoCon-macOSTests/RegisteredProviderTests.swift)
+常规测试覆盖音频结束与松键的顺序、中断后旧会话数据的处理，以及 Dummy 回放对错误按键和静音数据的拒绝。注册测试按需运行。要覆盖 App → 正式 LaunchAgent 的内置模拟，可在同一终端执行以下命令。该测试临时注册并在结束时注销服务。已有注册时会跳过，Xcode 测试日志会显示这一状态。[注册集成测试](../RemoCon-macOSTests/RegisteredProviderTests.swift)
 
 ```sh
 TEST_RUNNER_REMOCON_TEST_REGISTERED_AGENT=1 \
@@ -20,17 +20,45 @@ TEST_RUNNER_REMOCON_TEST_REGISTERED_AGENT=1 \
   -only-testing:RemoCon-macOSTests/RegisteredProviderTests test
 ```
 
-面板中的 **Register & Enable** 注册用户 Agent 和系统 Daemon，并引导完成输入监控授权。**Run simulation** 在 Agent 内部向会话送入一对键边沿和 160 个静音样本。**Test Dummy Remote** 会发现并启动独立扩展，读取它的样本、运行语音会话并检查产生的 WAV。诊断使用内存中的 F13 键记录器，每次调用都有自己的会话、输出和临时文件。面板只显示结果。AppleScript 的只读入口可用 `tell application id "xyz.arianet.RemoCon-macOS" to check agent status` 调用，这条命令可能唤起配置 App。
+面板中的 **Register & Enable** 注册用户 Agent 和系统 Daemon，并引导完成输入监控授权。**Run simulation** 在 Agent 内部向会话送入一对键边沿和 160 个静音样本。在配有 Dummy 的集成测试宿主中，**Test Dummy Remote** 会发现并启动扩展，读取它的样本、运行语音会话并检查产生的 WAV。诊断使用内存中的 F13 键记录器，每次调用都有自己的会话、输出和临时文件。面板只显示结果。AppleScript 的只读入口可用 `tell application id "xyz.arianet.RemoCon-macOS" to check agent status` 调用，这条命令可能唤起配置 App。
 
-## 关闭面板后导出一段音频
+## 交付包与独立型号驱动
 
-退出配置 App 和 Dummy Remote 调试实例，然后在同一终端运行。将最后一行的输出路径换成想保存录音的位置，已有同名文件会在验证成功后被替换。
+主 App 的 Release Archive 包含配置面板、Core.framework、ServiceAgent.app、ServiceDaemon.app 和 RemoConAudio.driver。Agent 与 Daemon 由 Xcode 的 Embed Agent 阶段从 Products 复制，音频驱动位于主 App 的 Contents/PlugIns。构建两个型号的独立 Release 产物并导出二进制 SDK 可执行以下命令。
 
 ```sh
 xcodebuild -project RemoCon-macOS.xcodeproj -scheme RemoCon-macOS \
-  -destination 'platform=macOS' -configuration Release \
-  -derivedDataPath "$remocon_build" build
-remocon_app="$remocon_build/Build/Products/Release/RemoCon-macOS.app"
+  -configuration Release -destination 'generic/platform=macOS' \
+  -archivePath "$remocon_build/RemoCon.xcarchive" archive
+for model in DummyRemote RC003Remote; do
+  xcodebuild -project RemoCon-macOS.xcodeproj -scheme "$model" \
+    -configuration Release -destination 'generic/platform=macOS' \
+    -derivedDataPath "$remocon_build/$model" build
+done
+xcodebuild -create-xcframework \
+  -framework "$remocon_build/RC003Remote/Build/Products/Release/Core.framework" \
+  -output "$remocon_build/Core.xcframework"
+```
+
+Xcode 导出时会移除工具链专用的二进制 swiftmodule，保留公开的 swiftinterface。签发 SDK 时，先给导出后的 framework 切片签名，再签整个 XCFramework。`remocon_signing_identity` 取本次 Xcode 签名证书的 SHA-1，可在构建日志的 codesign 命令中找到。
+
+```sh
+for slice in "$remocon_build"/Core.xcframework/*/Core.framework; do
+  codesign --force --sign "$remocon_signing_identity" \
+    --preserve-metadata=identifier,entitlements,flags,runtime,requirements "$slice"
+done
+codesign --sign "$remocon_signing_identity" "$remocon_build/Core.xcframework"
+codesign --verify --strict "$remocon_build/Core.xcframework"
+```
+
+每个 scheme 在各自的 Build/Products/Release 下生成同名 .appex。外部开发者在 macOS ExtensionKit target 中链接 Core.xcframework，设置 Embed & Sign，使用自己的 bundle identifier 和签名。参照 RC003Remote，在扩展中以 `@AppExtensionPoint.Bind` 绑定宿主的 remote-provider 扩展点，将 Provider.plist 加入扩展资源。可用 `import Core` 实现 HIDRemoteDecoderProtocol 或 RemoteProviderProtocol。[RC003 示例](../RC003Remote/RC003Remote.swift) · [型号清单](../RC003Remote/Provider.plist)
+
+## 关闭面板后导出一段音频
+
+此项是之前内嵌 Dummy 的签名集成构建的回归命令。当前交付包等待面板安装及 Agent 加载独立扩展的下一阶段。使用已有的集成测试 App 时，退出配置面板和 Dummy Remote 调试实例，然后在同一终端运行。将最后一行的输出路径换成想保存录音的位置，已有同名文件会在验证成功后被替换。
+
+```sh
+remocon_app="/path/to/integration-build/RemoCon-macOS.app"
 codesign --verify --deep --strict "$remocon_app"
 python3 Tools/test-headless-provider.py "$remocon_app" --wav "$remocon_build/dummy.wav"
 ```

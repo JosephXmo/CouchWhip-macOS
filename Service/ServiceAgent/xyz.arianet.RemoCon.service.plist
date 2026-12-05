@@ -12,6 +12,8 @@
     <true/>
     <key>MachServices</key>
     <dict>
+        <key>9SC32G83UR.xyz.arianet.remocon.events</key>
+        <true/>
         <key>9SC32G83UR.xyz.arianet.remocon.service</key>
         <true/>
     </dict>

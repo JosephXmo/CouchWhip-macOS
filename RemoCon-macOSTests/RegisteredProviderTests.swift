@@ -6,8 +6,12 @@ import XCTest
 
 /// Opt in with TEST_RUNNER_REMOCON_TEST_REGISTERED_AGENT=1 when invoking xcodebuild test.
 final class RegisteredProviderTests: XCTestCase {
-    func testAppContainsLaunchdExecutablesAndBundledProviders() throws {
+    func testDeliveryContainsServicesCoreAndAudioDriver() throws {
         let app = Bundle.main.bundleURL
+        let core = try XCTUnwrap(Bundle(url: app.appendingPathComponent("Contents/Frameworks/Core.framework")))
+        XCTAssertNotNil(core.executableURL)
+        let audio = try XCTUnwrap(Bundle(url: app.appendingPathComponent("Contents/PlugIns/RemoConAudio.driver")))
+        XCTAssertEqual(audio.bundleIdentifier, "xyz.arianet.RemoCon.Audio")
         for (folder, plist) in [("LaunchAgents", AgentEndpoint.plistName),
                                ("LaunchDaemons", "xyz.arianet.RemoCon.capture.plist")] {
             let url = app.appendingPathComponent("Contents/Library/\(folder)/\(plist)")
@@ -20,7 +24,7 @@ final class RegisteredProviderTests: XCTestCase {
                 let host = try XCTUnwrap(Bundle(url: executable.deletingLastPathComponent()
                     .deletingLastPathComponent().deletingLastPathComponent()))
                 let catalog = try ProviderCatalog(host: host)
-                XCTAssertFalse(catalog.entries.isEmpty, "Missing distribution providers")
+                XCTAssertTrue(catalog.entries.isEmpty, "Model drivers ship separately.")
             }
         }
     }
@@ -44,7 +48,7 @@ final class RegisteredProviderTests: XCTestCase {
         }
     }
 
-    func testRegisteredAgentReadsDummy() async throws {
+    func testRegisteredAgentRunsSimulation() async throws {
         try XCTSkipUnless(ProcessInfo.processInfo.environment["REMOCON_TEST_REGISTERED_AGENT"] == "1")
         let agent = SMAppService.agent(plistName: AgentEndpoint.plistName)
         try XCTSkipUnless(agent.status == .notRegistered || agent.status == .notFound,
@@ -54,7 +58,7 @@ final class RegisteredProviderTests: XCTestCase {
         XCTAssertEqual(agent.status, .enabled)
         guard agent.status == .enabled else { return }
 
-        let completed = expectation(description: "Signed Agent reads the provider")
+        let completed = expectation(description: "Signed Agent runs the built-in simulation")
         let connection = NSXPCConnection(machServiceName: AgentEndpoint.machServiceName)
         connection.setCodeSigningRequirement(AgentEndpoint.agentRequirement)
         connection.remoteObjectInterface = NSXPCInterface(with: RemoConAgentProtocol.self)
@@ -68,10 +72,9 @@ final class RegisteredProviderTests: XCTestCase {
         provider.status { version, pid in
             XCTAssertEqual(version, AgentEndpoint.protocolVersion)
             XCTAssertNotEqual(pid, getpid())
-            provider.testDummyRemote { report, error in
+            provider.runSimulation { downs, ups, samples, error in
                 XCTAssertNil(error)
-                XCTAssertTrue(report?.contains("agent \(pid) • extension ") == true, report ?? "")
-                XCTAssertTrue(report?.contains("12 button pairs • 1600 PCM samples • touch 3 • IMU 1 • IR 1 • WAV 1600 frames") == true, report ?? "")
+                XCTAssertEqual([downs, ups, samples], [1, 1, 160])
                 provider.exclusiveStatus { phase, _ in
                     XCTAssertEqual(phase, "idle")
                     provider.stopExclusive {
