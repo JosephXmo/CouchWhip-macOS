@@ -82,6 +82,16 @@ final class RemoteEventBusTests: XCTestCase {
         XCTAssertEqual(b?.0.sequence, 6)
     }
 
+    func testMalformedSnapshotLeavesReplicaReadyForValidSnapshot() throws {
+        let state = RemoteDeviceState(id: id, name: "PonyBoy")
+        var replica = RemoteDeviceView()
+        XCTAssertThrowsError(try replica.apply(.init(epoch: UUID(), sequence: 3, change: .snapshot([state, state]))))
+        XCTAssertTrue(replica.devices.isEmpty)
+        XCTAssertNil(replica.epoch)
+        try replica.apply(.init(epoch: UUID(), sequence: 5, change: .snapshot([state])))
+        XCTAssertEqual(replica.devices[id], state)
+    }
+
     func testPanelRejectsGapAndNewEpochUntilResubscribed() throws {
         let epoch = UUID()
         let snapshot = RemoteEventFrame(epoch: epoch, sequence: 18, change: .snapshot([.init(id: id, name: nil)]))

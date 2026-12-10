@@ -22,7 +22,12 @@ final class RemoteEventBus {
     private var devices: [RemoteSessionID: RemoteDeviceState] = [:]
     private var subscribers: [UUID: Subscriber] = [:]
 
-    init(capacity: Int = 128) { self.capacity = capacity }
+    private let onChange: (RemoteEventFrame.Change) -> Void
+
+    init(capacity: Int = 128, onChange: @escaping (RemoteEventFrame.Change) -> Void = { _ in }) {
+        self.capacity = capacity
+        self.onChange = onChange
+    }
 
     func subscribe(_ id: UUID, send: @escaping Send, disconnect: @escaping () -> Void) -> Bool {
         queue.sync {
@@ -41,6 +46,7 @@ final class RemoteEventBus {
     func publish(_ change: RemoteEventFrame.Change) {
         queue.sync {
             guard RemoteDeviceView.apply(change, to: &devices) else { return }
+            onChange(change)
             sequence += 1
             let frame = RemoteEventFrame(epoch: epoch, sequence: sequence, change: change)
             for (id, subscriber) in subscribers {

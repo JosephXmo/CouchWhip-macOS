@@ -9,9 +9,11 @@ import SwiftUI
 
 @main
 struct RemoCon_macOSApp: App {
+    @StateObject private var setup = ServiceSetup()
+
     var body: some Scene {
-        WindowGroup {
-            ContentView()
+        Window("CouchWhip", id: "control-panel") {
+            ContentView(setup: setup)
         }
     }
 }

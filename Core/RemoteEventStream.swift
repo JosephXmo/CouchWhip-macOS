@@ -62,9 +62,11 @@ public struct RemoteDeviceView: Sendable {
         switch frame.change {
         case .snapshot(let states):
             guard epoch == nil else { throw CocoaError(.coderInvalidValue) }
+            var initial: [RemoteSessionID: RemoteDeviceState] = [:]
             for state in states {
-                guard devices.updateValue(state, forKey: state.id) == nil else { throw CocoaError(.coderInvalidValue) }
+                guard initial.updateValue(state, forKey: state.id) == nil else { throw CocoaError(.coderInvalidValue) }
             }
+            devices = initial
         default:
             guard frame.epoch == epoch, sequence < UInt64.max, frame.sequence == sequence + 1,
                   Self.apply(frame.change, to: &devices) else { throw CocoaError(.coderInvalidValue) }

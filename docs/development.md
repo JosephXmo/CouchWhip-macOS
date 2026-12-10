@@ -72,6 +72,9 @@ python3 Tools/test-headless-provider.py "$remocon_app" --wav "$remocon_build/dum
 | 现象 | 检查位置 |
 | --- | --- |
 | 注册等待用户批准 | 查看配置面板的状态与系统设置中的「登录项」。AppleScript 返回的是注册状态 |
+| 面板显示 “Host is not entitled observe” | 查看错误中的 host、point、driver 和底层错误域/码。这发生在 ExtensionKit 建立监视器时。核对报告路径中的 ServiceAgent.app 自己包含 `Contents/Extensions/ServiceAgent.appexpt`、定义了该 point，并且当前后台注册指向同一签名构建。 |
+| bundled driver 没有 enabled identity | 观察器已打开，错误列出这个扩展点的 enabled、disabled、awaiting approval 总数。结合当前扩展注册和系统设置核对具体型号。 |
+| No bundled hidDecoder matches | 包内清单选择阶段未找到匹配项。检查错误指定的 Contents/Extensions 目录、Provider.plist 格式和设备 VID/PID/transport。 |
 | Agent 无法发现 Dummy | 查看错误中的 enabled、disabled、awaiting approval 计数。检查 Agent 包内的 `.appexpt` 和 `DummyRemote.appex`，以及扩展绑定的宿主标识 |
 | 面板连接失败或协议不兼容 | 检查正在注册的构建、App/Agent 的签名条件、Mach 名称和控制协议版本 |
 | 服务能启动但回放失败 | 检查 provider 版本、批次的 session/PID、回放截止时间和 `isFinal`。输入计数正确但 WAV 数据不同，可定位到会话交付或音频写入 |

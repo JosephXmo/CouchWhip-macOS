@@ -3,12 +3,32 @@
 #include <stdatomic.h>
 
 enum {
-    pluginID = kAudioObjectPlugInObject, deviceID = 2, inputID = 3, outputID = 4,
-    sampleRate = 16000, loopbackDelay = 2048, clockPeriod = 16384
+    pluginID = kAudioObjectPlugInObject,
+    sampleRate = 16000, loopbackDelay = 2048, clockPeriod = 16384, ringSize = 32768,
+    mixedRoute = 0, selectedRoute = 1, routeCount = 2
 };
 typedef AudioServerPlugInDriverRef Driver;
-extern _Atomic UInt32 runningClients;
-extern _Atomic bool inputActive, outputActive;
+
+typedef struct {
+    AudioObjectID microphone, inputStream, outputStream, gainControl, feeder;
+    CFStringRef name, feederName, uid, feederUID;
+    _Atomic UInt32 readers, writers;
+    _Atomic bool inputActive, outputActive;
+    _Atomic float gain;
+    _Atomic unsigned long long *ring;
+} AudioRoute;
+
+extern AudioRoute routes[routeCount];
+static inline AudioRoute *routeForObject(AudioObjectID id) {
+    for (size_t i = 0; i < routeCount; ++i) {
+        AudioRoute *route = &routes[i];
+        if (id >= route->microphone && id <= route->feeder) return route;
+    }
+    return NULL;
+}
+static inline bool isDevice(const AudioRoute *route, AudioObjectID id) {
+    return route && (id == route->microphone || id == route->feeder);
+}
 extern AudioServerPlugInHostRef audioHost;
 
 Boolean hasProperty(Driver, AudioObjectID, pid_t, const AudioObjectPropertyAddress *);

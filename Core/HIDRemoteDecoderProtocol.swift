@@ -6,5 +6,8 @@ import Foundation
 public protocol HIDRemoteDecoderProtocol {
     func describe(reply: @escaping (Int, Data) -> Void)
     func decode(reportID: Int, bytes: Data, reply: @escaping (Data?, String?) -> Void)
+    /// Optional for mixed-version providers. A reported transport gap invalidates codec state.
+    @objc optional func decodeGATT(characteristic: String, bytes: Data, afterGap: Bool,
+                                   reply: @escaping (Data?, String?) -> Void)
     func endInput(reply: @escaping (Data?, String?) -> Void)
 }

@@ -41,6 +41,7 @@ public final class RemoteSession {
     private let keyboard: any KeyboardOutput
     private let audio: any VoiceAudioOutput
     private var active: (id: RemoteSessionID, key: UInt8)?
+    private var pendingRelease: UInt8?
 
     public init(keyboard: any KeyboardOutput, audio: any VoiceAudioOutput) {
         self.keyboard = keyboard
@@ -58,18 +59,23 @@ public final class RemoteSession {
     }
 
     public func handle(_ event: RemoteEvent) async throws {
+        if let pendingRelease { try await release(pendingRelease) }
         switch event {
         case let .started(id, key):
             if active?.id == id { return }
             guard active == nil else { throw SessionError.busy }
             guard key >= 4 else { throw SessionError.invalidKey }
+            do { try await audio.begin() }
+            catch {
+                await audio.abort()
+                throw error
+            }
             do {
-                try await audio.begin()
                 try await keyboard.setKey(key, pressed: true)
                 active = (id, key)
             } catch {
                 await audio.abort()
-                try? await keyboard.setKey(key, pressed: false)
+                try? await release(key)
                 throw error
             }
         case let .pcm(id, samples):
@@ -87,15 +93,21 @@ public final class RemoteSession {
                 try await audio.finish()
             } catch {
                 await audio.abort()
-                try? await keyboard.setKey(active.key, pressed: false)
+                try? await release(active.key)
                 throw error
             }
-            try await keyboard.setKey(active.key, pressed: false)
+            try await release(active.key)
         case let .interrupted(id):
             guard let active, active.id == id else { return }
             self.active = nil
             await audio.abort()
-            try await keyboard.setKey(active.key, pressed: false)
+            try await release(active.key)
         }
+    }
+
+    private func release(_ key: UInt8) async throws {
+        pendingRelease = key
+        try await keyboard.setKey(key, pressed: false)
+        pendingRelease = nil
     }
 }

@@ -86,7 +86,7 @@ private final class PanelReceiver: NSObject, RemoteEventReceiver {
 }
 
 struct RemoteEventPanel: View {
-    @StateObject var monitor = RemoteEventMonitor()
+    @ObservedObject var monitor: RemoteEventMonitor
 
     var body: some View {
         Section("Remote buttons") {
@@ -111,4 +111,8 @@ struct RemoteEventPanel: View {
         .onAppear { monitor.start() }
         .onDisappear { monitor.stop() }
     }
+}
+
+#Preview {
+    RemoteEventPanel(monitor: RemoteEventMonitor())
 }

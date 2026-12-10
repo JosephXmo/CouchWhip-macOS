@@ -25,10 +25,11 @@ private final class Decoder: NSObject, HIDRemoteDecoderProtocol {
         0xF1: .back, 0x4A: .home, 0x80: .volumeUp, 0x81: .volumeDown,
         0x3E: .voice, 0x65: .menu, 0x35: .tv, 0x66: .power
     ]
+    private var voice = ATVVVoiceDecoder()
     private var held: [RemoteButton] = []
 
     func describe(reply: @escaping (Int, Data) -> Void) {
-        let descriptor = ProviderDescriptor(model: "RC003", buttons: Set(buttons.values), capabilities: [.buttons])
+        let descriptor = ProviderDescriptor(model: "RC003", buttons: Set(buttons.values), capabilities: [.buttons, .microphone])
         reply(1, (try? JSONEncoder().encode(descriptor)) ?? Data())
     }
 
@@ -54,7 +55,16 @@ private final class Decoder: NSObject, HIDRemoteDecoderProtocol {
         update(current, reply)
     }
 
-    func endInput(reply: @escaping (Data?, String?) -> Void) { update([], reply) }
+    func decodeGATT(characteristic: String, bytes: Data, afterGap: Bool, reply: @escaping (Data?, String?) -> Void) {
+        if afterGap { voice.stop() }
+        let samples = voice.notification(characteristic, bytes)
+        respond(samples.isEmpty ? [] : [.microphone(samples: samples)], reply)
+    }
+
+    func endInput(reply: @escaping (Data?, String?) -> Void) {
+        voice = ATVVVoiceDecoder()
+        update([], reply)
+    }
 
     private func update(_ current: [RemoteButton], _ reply: (Data?, String?) -> Void) {
         let releases = held.filter { !current.contains($0) }.map { RemoteInput.button($0, pressed: false) }

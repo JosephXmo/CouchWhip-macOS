@@ -2,9 +2,30 @@ import Foundation
 import Core
 
 final class ServiceAgent: NSObject, RemoConAgentProtocol {
+    private let routing = VoiceRouting()
     private let capture: ExclusiveCapture
 
-    init(bus: RemoteEventBus) { capture = ExclusiveCapture(bus: bus) }
+    private let adapters: AdapterHost
+
+    init(bus: RemoteEventBus, adapters: AdapterHost) {
+        capture = ExclusiveCapture(bus: bus, adapters: adapters, routing: routing)
+        self.adapters = adapters
+    }
+
+    func loadAdapter(bookmark: Data, reply: @escaping (String?) -> Void) { adapters.load(bookmark, reply: reply) }
+    func unloadAdapter(identity: String, reply: @escaping () -> Void) { adapters.unload(identity, reply: reply) }
+    func enrollExternalAdapter(id: String, reply: @escaping (String?, String?, String?) -> Void) { adapters.enroll(id, reply: reply) }
+    func revokeExternalAdapter(id: String, reply: @escaping (String?) -> Void) { adapters.revoke(id, reply: reply) }
+    func adapterStatus(reply: @escaping (Data?) -> Void) { adapters.status(reply) }
+    func mapAdapterAction(device: String, button: String, adapter: String?, action: String?, reply: @escaping (String?) -> Void) {
+        adapters.map(device: device, button: button, adapter: adapter, action: action, reply: reply)
+    }
+
+    func primaryRemote(reply: @escaping (String?) -> Void) { reply(routing.primaryID) }
+    func selectPrimaryRemote(_ deviceID: String?, reply: @escaping () -> Void) {
+        routing.select(deviceID)
+        reply()
+    }
 
     func checkCaptureAccess(reply: @escaping (Bool, NSError?) -> Void) {
         Task {

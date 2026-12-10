@@ -11,6 +11,7 @@
     ],
   },
   "files": [
+    { "kind": "folder", "path": "TerminalAdapter", "target-membership": [ "TerminalAdapter" ] },
     { "path": "Service/ServiceDaemon/Capture/xyz.arianet.RemoCon.capture.plist", "target-membership": [ "RemoCon-macOS/copy/Embed Capture Job" ] },
     { "kind": "folder", "path": "Core", "target-membership": [ "Core" ] },
     { "kind": "folder", "path": "RemoConAudio", "target-membership": [ "RemoConAudio" ] },
@@ -37,6 +38,7 @@
         }, {
           "target": "RemoCon-macOSTests",
           "inclusions": [
+            "ServiceAgent/ProviderDiagnostics.swift",
             "ServiceAgent/RemoteEventBus.swift",
             "ServiceDaemon/IPC/CaptureProtocol.swift",
             "ServiceDaemon/IPC/HIDReportBatch.swift",
@@ -81,6 +83,7 @@
       "kind": "group",
       "name": "Products",
       "children": [
+        { "path": "<PRODUCTS>/TerminalAdapter", "id": "96D840013F5344E89C080001", "type": "compiled.mach-o.executable", "index": false, "target-membership": [ "ServiceAgent/copy/Embed Adapter" ] },
         { "path": "<PRODUCTS>/ServiceDaemon.app", "id": "D99D006D7BB349FDB845103F", "type": "wrapper.application", "index": false, "target-membership": [ "RemoCon-macOS/copy/Embed Agent" ] },
         { "path": "<PRODUCTS>/RemoConAudio.driver", "id": "61642CDDDA754811A7E5D31D", "type": "wrapper.cfbundle", "index": false, "target-membership": [ "RemoCon-macOS/copy/Embed Audio Driver" ] },
         {
@@ -100,7 +103,7 @@
           ],
         },
         { "path": "<PRODUCTS>/DummyRemote.appex", "id": "625EE78F426847C9ADC2CCDA", "type": "wrapper.extensionkit-extension", "index": false },
-        { "path": "<PRODUCTS>/RC003Remote.appex", "id": "559ED47D876647968494E684", "type": "wrapper.extensionkit-extension", "index": false },
+        { "path": "<PRODUCTS>/RC003Remote.appex", "id": "559ED47D876647968494E684", "type": "wrapper.extensionkit-extension", "index": false, "target-membership": [ { "build-phase": "ServiceAgent/copy/Embed RC003", "code-sign-on-copy": true } ] },
         { "path": "<PRODUCTS>/RemoCon-macOS.app", "id": "8157D51C30B96E04009F0F46", "type": "wrapper.application", "index": false },
         { "path": "<PRODUCTS>/RemoCon-macOSTests.xctest", "id": "8157D52930B96E05009F0F46", "type": "wrapper.cfbundle", "index": false },
         { "path": "<PRODUCTS>/RemoCon-macOSUITests.xctest", "id": "8157D53330B96E05009F0F46", "type": "wrapper.cfbundle", "index": false },
@@ -109,6 +112,20 @@
     },
   ],
   "targets": [
+    {
+      "name": "TerminalAdapter", "id": "96D840013F5344E89C080002",
+      "product": "Products/TerminalAdapter", "product-type": "tool",
+      "build-phases": ["compile-sources"],
+      "build-settings": {
+        "CODE_SIGN_STYLE": "Automatic",
+        "CODE_SIGN_IDENTITY[sdk=macosx*]": "Apple Development",
+        "CODE_SIGN_ENTITLEMENTS": "TerminalAdapter/TerminalAdapter.entitlements",
+        "DEVELOPMENT_TEAM": "9SC32G83UR",
+        "ENABLE_HARDENED_RUNTIME": "YES",
+        "PRODUCT_BUNDLE_IDENTIFIER": "xyz.arianet.CW.Terminal",
+        "PRODUCT_NAME": "TerminalAdapter", "SWIFT_VERSION": "5.0", "SKIP_INSTALL": "YES",
+      },
+    },
     {
       "name": "Core",
       "id": "A67347174C23483FAD5BACBA",
@@ -135,11 +152,15 @@
       "product": "Products/ServiceAgent.app",
       "product-type": "application",
       "dependencies": [
+        "TerminalAdapter",
+        "RC003Remote",
         "Core",
       ],
       "build-phases": [
         "compile-sources",
         "frameworks",
+        { "kind": "copy", "name": "Embed Adapter", "bundle-base-path": "build-products-directory", "relative-path": "$(CONTENTS_FOLDER_PATH)/Helpers" },
+        { "kind": "copy", "name": "Embed RC003", "bundle-base-path": "build-products-directory", "relative-path": "$(CONTENTS_FOLDER_PATH)/Extensions" },
       ],
       "build-settings": {
         "CODE_SIGN_ENTITLEMENTS": "Service/ServiceAgent/ServiceAgent.entitlements",

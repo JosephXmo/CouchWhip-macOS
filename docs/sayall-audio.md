@@ -22,8 +22,17 @@ SayAll 的 macOS 和 Windows 实现都订阅 BLE GATT 的 Android TV Voice（ATV
 
 上游将已知 RC003 固件的 IMA ADPCM 按高半字节在先解码。predictor 和 step index 跨帧延续。控制 `0A` 携带同步状态，macOS 丢弃旧半帧，在下一完整帧之前用同步的 predictor 和 step index 重置解码器。Windows 从 WinRT 的 `GattValueChangedEventArgs.CharacteristicValue()` 取 bytes，按 Audio/Control 通道投递，再由共享协议层组帧解码。[半字节顺序](https://github.com/HD838A/remote-mic-app/blob/decfb8876557b6671574cac678d02f64b1edbfd7/Sources/RemoteMic/ATVVProtocol.swift#L114-L145) · [同步状态](https://github.com/HD838A/remote-mic-app/blob/decfb8876557b6671574cac678d02f64b1edbfd7/Sources/RemoteMic/XiaomiBluetoothBridge.swift#L1445-L1460) · [WinRT 回调](https://github.com/GetSayAll/remote-mic-app-windows/blob/755f521cecb5ae404fa6501fa2ed852d5a4518a5/crates/sayall-windows/src/ble.rs#L5661-L5702) · [Rust 解码入口](https://github.com/GetSayAll/remote-mic-app-windows/blob/755f521cecb5ae404fa6501fa2ed852d5a4518a5/crates/sayall-core/src/pipeline.rs#L162-L175)
 
-## 对 RemoCon 的含义
+## PonyBoy 实机结果（2026-12-07）
 
-在用户态 Agent 通过 CoreBluetooth 发现 0001，订阅 0003/0004，并向 0002 查询能力。记录一次实际按住说话的控制与音频通知，尤其是能力响应、首包、末包和松开时刻。用该记录检验上述假设，再将 ATVV 命令、分帧与解码交给 RC003 型号扩展。root helper 继续承担独占 HID。这项 GATT 实验可独立于 HID 可变长报告重构推进。
+Mac 订阅 0003 和 0004 后向 0002 写入能力查询，收到 `0B 01 00 02 03 00 78 00 00`。遥控器在连续两次按住说话时直接发出 `04 03 02 04`、`04 03 02 05`，都以 `00 02` 结束。两次均未出现 `08`，采集端只写了一次能力查询。每条音频通知均含 120 字节。按高半字节在先的 IMA ADPCM 解码，初始 predictor 和 step index 均取零，每字节产生两个样本。[同一单调时钟下的 GATT 与 HID 原始记录](../Fixtures/RC003/2026-12-07-atvv/timeline.jsonl)
 
-目前我们自己的真机样本验证到 F5 按键边沿。上述 UUID、时序和 codec 来自固定版本的 SayAll 源码，这只遥控器的 GATT 音频与固件参数仍待抓包核对。[现有实机记录](../Fixtures/RC003/voice-control-confirmed.jsonl)
+| 录音 | 音频通知数 | 16 kHz 单声道 Int16 样本 | 时长 | 本地离线识别 |
+| --- | ---: | ---: | ---: | --- |
+| [第一段](../Fixtures/RC003/2026-12-07-atvv/voice-1.wav) | 251 | 60,240 | 3.765 秒 | 第一段1、2、3 |
+| [第二段](../Fixtures/RC003/2026-12-07-atvv/voice-2.wav) | 244 | 58,560 | 3.660 秒 | 第二段456 |
+
+IOHID 同期交付四条 ID 1 报告，对应两次 F5 按下和松开；没有观察到报告 6、7、8。以 Mac 收到回调的时刻计算，第一段首包比 HID 按下晚 158.4 ms，第二段首包比 HID 按下早 29.2 ms。两段末包分别比 HID 松开早 16.1 ms 和 15.0 ms。后续实时交付应以 ATVV 流开始记录音频，否则第二段的首包可能丢失。
+
+型号扩展按协商帧长累积通知，跨帧保持解码状态，流结束时丢弃未完成的尾帧。已知传输中断会清除残片和解码状态，等待下一次开始。音频通知没有已验证的包序号，静默丢失一个完整包时，解码器无法单凭载荷定位缺口。当前扩展在未经本机验证的同步通知后等待下一次开始。[解码器](../RC003Remote/ATVVVoiceDecoder.swift)
+
+运行 `python3 Tools/test-rc003-voice.py /path/to/RemoCon-macOS.app` 可用内嵌本版 RC003Remote 的签名宿主复测。Agent 的 `--decode-gatt-pcm` 从标准输入读取上述 JSONL，经 XPC 将 GATT 通知交给型号扩展，并向标准输出写小端 PCM。两段 WAV 的参考样本由独立的 Python audioop 解码生成，签名扩展输出逐样本相同。回归另外覆盖跨通知拼帧、短尾帧、显式缺包和半帧时断连。日常采集到虚拟麦克风的实时交付属于后续任务。[回放验收](../Tools/test-rc003-voice.py)

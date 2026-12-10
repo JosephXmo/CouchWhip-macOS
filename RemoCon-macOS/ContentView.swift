@@ -3,7 +3,8 @@ import ServiceManagement
 import SwiftUI
 
 struct ContentView: View {
-    @StateObject private var setup = ServiceSetup()
+    @ObservedObject var setup: ServiceSetup
+    @StateObject private var monitor = RemoteEventMonitor()
     @State private var status = SMAppService.Status.notRegistered
     @State private var details = ""
     @State private var isRequestPending = false
@@ -29,10 +30,12 @@ struct ContentView: View {
             if status == .enabled {
                 HStack {
                     Button("Run simulation") { requestTest(dummy: false) }
-                    Button("Test Dummy Remote") { requestTest(dummy: true) }
+                    if setup.hasDummyFixture { Button("Test Dummy Remote") { requestTest(dummy: true) } }
                 }.disabled(isRequestPending)
                 ExclusiveControl(agentEnabled: status == .enabled, setup: setup)
-                RemoteEventPanel()
+                RemoteEventPanel(monitor: monitor)
+                PrimaryRemotePanel(setup: setup, devices: monitor.state.devices.values.sorted { $0.id.deviceID < $1.id.deviceID })
+                ActionAdapterPanel(setup: setup, devices: monitor.state.devices.values.sorted { $0.id.deviceID < $1.id.deviceID })
             }
             if !details.isEmpty {
                 Text(details)
@@ -54,44 +57,25 @@ struct ContentView: View {
     private func requestTest(dummy: Bool) {
         isRequestPending = true
         details = ""
-        let connection = NSXPCConnection(machServiceName: AgentEndpoint.machServiceName)
-        connection.setCodeSigningRequirement(AgentEndpoint.agentRequirement)
-        connection.remoteObjectInterface = NSXPCInterface(with: RemoConAgentProtocol.self)
-        connection.resume()
-
-        let finish: @Sendable (String) -> Void = { message in
-            connection.invalidate()
-            DispatchQueue.main.async {
-                details = message
-                isRequestPending = false
-                status = agent.status
-            }
-        }
-
-        guard let proxy = connection.remoteObjectProxyWithErrorHandler({
-            finish($0.localizedDescription)
-        }) as? RemoConAgentProtocol else {
-            finish("The background service interface is unavailable.")
-            return
-        }
-        proxy.status { version, pid in
-            guard version == AgentEndpoint.protocolVersion || (2...3).contains(version) || (!dummy && version == 1) else {
-                finish("The background service uses an incompatible protocol version.")
-                return
-            }
-            if dummy {
-                proxy.testDummyRemote { result, error in
-                    finish(error ?? result ?? "Empty reply from the background service.")
+        Task {
+            defer { isRequestPending = false }
+            do {
+                details = try await setup.agentRequest(minimumVersion: dummy ? 2 : 1) { proxy, done in
+                    if dummy {
+                        proxy.testDummyRemote { result, error in
+                            done(error ?? result ?? "Empty reply from the background service.")
+                        }
+                    } else {
+                        proxy.runSimulation { downs, ups, samples, error in
+                            done(error ?? "Key down \(downs)  •  Key up \(ups)  •  PCM samples \(samples)")
+                        }
+                    }
                 }
-                return
-            }
-            proxy.runSimulation { downs, ups, samples, error in
-                finish(error ?? "Process \(pid)  •  Key down \(downs)  •  Key up \(ups)  •  PCM samples \(samples)")
-            }
+            } catch { details = error.localizedDescription }
         }
     }
 }
 
 #Preview {
-    ContentView()
+    ContentView(setup: ServiceSetup())
 }

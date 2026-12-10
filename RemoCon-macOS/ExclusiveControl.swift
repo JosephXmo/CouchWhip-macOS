@@ -11,6 +11,7 @@ struct ExclusiveControl: View {
     @State private var phase = "idle"
     @State private var detail = ""
     @State private var busy = false
+    @State private var revision = 0
 
     var body: some View {
         Section("RC003 exclusive input") {
@@ -30,11 +31,12 @@ struct ExclusiveControl: View {
             while !Task.isCancelled {
                 registration = helper.status
                 if agentEnabled, registration == .enabled, !busy {
+                    let observed = revision
                     do {
                         let result = try await request(.inspect)
-                        if !Task.isCancelled && !busy { (phase, detail) = result }
+                        if !Task.isCancelled && observed == revision && !busy { (phase, detail) = result }
                     } catch {
-                        if !Task.isCancelled && !busy { phase = "unavailable"; detail = error.localizedDescription }
+                        if !Task.isCancelled && observed == revision && !busy { phase = "unavailable"; detail = error.localizedDescription }
                     }
                 }
                 try? await Task.sleep(for: .seconds(1))
@@ -44,6 +46,7 @@ struct ExclusiveControl: View {
 
     private enum Action { case inspect, stop }
     private func perform(_ action: Action) {
+        revision += 1
         busy = true
         Task {
             defer { busy = false }

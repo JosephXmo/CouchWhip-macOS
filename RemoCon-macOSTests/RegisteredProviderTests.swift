@@ -24,7 +24,11 @@ final class RegisteredProviderTests: XCTestCase {
                 let host = try XCTUnwrap(Bundle(url: executable.deletingLastPathComponent()
                     .deletingLastPathComponent().deletingLastPathComponent()))
                 let catalog = try ProviderCatalog(host: host)
-                XCTAssertTrue(catalog.entries.isEmpty, "Model drivers ship separately.")
+                let rc003 = HIDDeviceIdentity(vendorID: 0x2717, productID: 0x32B8, transport: "Bluetooth Low Energy")
+                let decoder = try catalog.select(.hidDecoder, device: rc003)
+                XCTAssertEqual(decoder.identifier, "xyz.arianet.RemoCon-macOS.Service.RC003Remote")
+                let adapter = host.bundleURL.appendingPathComponent("Contents/Helpers/TerminalAdapter")
+                XCTAssertTrue(FileManager.default.isExecutableFile(atPath: adapter.path))
             }
         }
     }

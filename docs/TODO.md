@@ -7,6 +7,8 @@
 
 ## PonyBoy 的 GATT 特征与 NFC 联动
 
+**已搁置（2026-12-10）。** 后续联动实验暂停，当前优先推进「交付给 macOS 输入应用」。已有[读卡记录](../Fixtures/RC003/2026-12-06-nfc-lan/)和[双向实验记录](../Fixtures/RC003/2026-12-06-nfc-write/)留作恢复研究时的基线。
+
 - [x] 2026-11-30 在本机通过 CoreBluetooth 无 UUID 过滤枚举 PonyBoy。应用可见 6 个服务、25 个特征。读取型号 `RC003`、固件 `2671`、PnP ID `011727B832A400` 核对了设备身份。SayAll 的 Windows 样机还列出 `1800`、`1801`、`1812`，其中 HID 特征枚举被系统拒绝。[上游枚举对照](https://github.com/GetSayAll/remote-mic-app-windows/blob/755f521cecb5ae404fa6501fa2ed852d5a4518a5/hardware/RC003/evidence/gatt-probe-enum.log)
 
 表中属性来自 PonyBoy 本机枚举。R 表示读，W 表示有响应写，WNR 表示无响应写，N 表示通知。128 位 UUID 简写为首段，`AB5E…`、`8A7A…`、`8EC9…` 的后缀分别为 `-5A21-4F05-BC7D-AF01F617B664`、`-2C42-C2A2-0F36-41928C259B78`、`-F315-4F60-9FB8-838830DAEA50`。短 UUID 与所在服务一起标识。
@@ -29,8 +31,8 @@ SayAll 两个平台的常规 RC003 路径均使用 ATVV。上述未知厂商特�
 ## 找到 RC003 的语音 payload
 
 - [x] 跟踪 SayAll 的服务发现、特征订阅、语音启停握手和接收回调，记录源码版本、特征方向、帧头与编码。将参考实现的行为与本机观测分别记入实验记录。[源码研究](sayall-audio.md)
-- [ ] 在已枚举的 ATVV 服务上验证一次真实语音会话。在同一时间轴记录订阅完成、语音键按下、控制写入、首末数据包和松开。同步检查 HID 厂商报告 6、7、8。以至少一次可重复的非空音频抓包确定通道。[现有语音键对照](../Fixtures/RC003/voice-control-confirmed.jsonl)
-- [ ] 按实测协议在型号扩展实现分片、解码与每次会话的状态重置。保存短语音 fixture，验证连续两次按住说话、尾包、缺包和断连，导出可听 WAV 并核对采样率、声道、样本数。
+- [x] 2026-12-07 在 PonyBoy 上记录两个真实语音会话。ATVV 音频通知共 495 条，59,400 字节；同期 HID 只交付两对 ID 1 按键边沿。[订阅、控制、首尾包及按键时间轴](../Fixtures/RC003/2026-12-07-atvv/timeline.jsonl)
+- [x] 型号扩展完成 IMA ADPCM 分片解码和会话重置。签名 XPC 回放逐样本核对两段 16 kHz 单声道 WAV，并通过短尾包、已知缺包和断连模拟。[实测与 WAV](sayall-audio.md#ponyboy-实机结果2026-12-07) · [回归测试](../Tools/test-rc003-voice.py)
 
 ## ServiceAgent 的 XPC 遥控器事件总线
 
@@ -40,8 +42,11 @@ SayAll 两个平台的常规 RC003 路径均使用 ATVV。上述未知厂商特�
 
 ## 交付给 macOS 输入应用
 
-- [ ] 设计从 Agent 向选定适配器交付映射动作的接口。在交付阶段确定传输方式、身份核验和连接生命周期。[适配器设计备忘](xpc-event-bus.md#附录--macos-交付阶段的适配器设计备忘)
-- [ ] 将已验证的真实 PCM 接入 Agent 的语音会话，写入 RemoCon 虚拟麦克风。用独立客户端选择该输入设备并录音，核对首尾样本和松键后排空，再用 STT 应用验证一次完整听写。[HAL 验收说明](virtual-microphone.md)
-- [ ] 在逻辑按钮上实现用户映射，处理按住、松开、中断后的释放。
+- [x] v1 由 CW 主窗口选择适配器，ServiceAgent 创建 UNIX socketpair，并在启动进程时传入子端。动作声明、回执、取消与断连见[适配器开发指南](action-adapters.md)。
+- [x] 外部适配器可自行启动，通过主面板提供的命名 UNIX socket 和独立凭据与 Agent 建连。已测试与子进程适配器并存、热映射、断线重连及撤销。[外部协议与验收](action-adapters.md)
+- [x] 在 Capture RC003 的正常入口完成 ATVV 订阅、型号扩展解码及 Agent 实时送音。真机交付 61,440 个样本；另用独立客户端从公开的单输入设备录到与参考语音逐样本一致的 60,240 个样本。[音频验收](virtual-microphone.md)
+- [ ] Terminal 系统听写验收：验证目标开始接收、输入行出现文本以及松键后结束。2026-12-10 已验证适配器握手、同会话热映射和真机按键。用户已验证手动从 Edit → Start Dictation… 启动后，按住遥控器说话能输入文字。自动启动复测仍未出字。适配器连接保持，Agent 送出 44,640 个样本；AX 返回 -25204，同期内核记录 TerminalAdapter 的 App Sandbox 拒绝访问辅助功能服务。当前继承沙盒的方案无法自动点按菜单。
+- [x] 主窗口从适配器声明中选择动作，支持按设备即时重映射。持续调用固定接收方及调用 ID，处理松开、设备断连、卸载和适配器退出。[开发指南](action-adapters.md)
+- [x] 为 CW - Mixed Voice 和 CW - Selected Voice 发布独立输入和音量。Agent 按来源并发采集，主面板选择和清除主要控制设备；已用两个系统录音客户端验证混合、切换、无选择和来源断开。[双路实录与复测](virtual-microphone.md)
 
 设备独占归系统采集 helper，传输编排和输出归用户 Agent，型号协议归扩展。以上任务沿用现有进程边界。[工程设计](README.md)

@@ -38,6 +38,15 @@
                ReferencedContainer = "container:RemoCon-macOS.xcodeproj">
             </BuildableReference>
          </TestableReference>
+         <TestableReference skipped = "NO">
+            <BuildableReference
+               BuildableIdentifier = "primary"
+               BlueprintIdentifier = "8157D53230B96E05009F0F46"
+               BuildableName = "RemoCon-macOSUITests.xctest"
+               BlueprintName = "RemoCon-macOSUITests"
+               ReferencedContainer = "container:RemoCon-macOS.xcodeproj">
+            </BuildableReference>
+         </TestableReference>
       </Testables>
    </TestAction>
    <LaunchAction

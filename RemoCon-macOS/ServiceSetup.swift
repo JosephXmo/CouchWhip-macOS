@@ -29,7 +29,7 @@ final class ServiceSetup: ObservableObject {
     }
 
     func enable(capture: Bool = false) {
-        guard task == nil else { return }
+        guard task == nil, !working else { return }
         UserDefaults.standard.set(capture ? "capture" : "register", forKey: pendingKey)
         working = true
         verified = false
@@ -131,18 +131,21 @@ final class ServiceSetup: ObservableObject {
         let _: Bool = try await agentRequest { agent, done in agent.startExclusive { done(true) } }
         do {
             let deadline = ContinuousClock.now + .seconds(20)
+            var lastDetail = ""
             repeat {
                 try Task.checkCancellation()
                 let (phase, detail): (String, String) = try await agentRequest { agent, done in
                     agent.exclusiveStatus { done(($0, $1)) }
                 }
+                if !detail.isEmpty { lastDetail = detail }
                 switch phase {
                 case "active": return
                 case "starting": try await Task.sleep(for: .milliseconds(150))
                 default: throw setupError(detail.isEmpty ? "Capture stopped (\(phase))." : detail)
                 }
             } while ContinuousClock.now < deadline
-            throw setupError("Timed out waiting for RC003 capture.")
+            let context = lastDetail.isEmpty ? "" : "\n" + lastDetail
+            throw setupError("Timed out waiting for RC003 capture." + context)
         } catch {
             let _: Bool? = try? await agentRequest { agent, done in agent.stopExclusive { done(true) } }
             throw error
@@ -178,6 +181,12 @@ final class ServiceSetup: ObservableObject {
             let _: Bool = try await agentRequest(timeout: 8) { _, done in done(true) }
         }
     }
+
+    private(set) lazy var hasDummyFixture: Bool = {
+        guard let url = try? jobBundle(plistName: AgentEndpoint.plistName, folder: "LaunchAgents"),
+              let host = Bundle(url: url), let catalog = try? ProviderCatalog(host: host) else { return false }
+        return (try? catalog.select(.voiceFixture)) != nil
+    }()
 
     private static let daemonTransportError = "RemoCon.ServiceAgentToDaemon"
 
@@ -221,7 +230,7 @@ final class ServiceSetup: ObservableObject {
         let BundleProgram: String
     }
 
-    func agentRequest<T: Sendable>(timeout: TimeInterval = 20,
+    func agentRequest<T: Sendable>(timeout: TimeInterval = 20, minimumVersion: Int = AgentEndpoint.protocolVersion,
                                    _ send: @escaping (RemoConAgentProtocol, @escaping (T) -> Void) -> Void) async throws -> T {
         try Task.checkCancellation()
         let link = NSXPCConnection(machServiceName: AgentEndpoint.machServiceName)
@@ -241,7 +250,7 @@ final class ServiceSetup: ObservableObject {
             sink.finish(throwing: Self.agentConnectionError("The panel could not reach ServiceAgent: \($0.localizedDescription)"))
         }) as? RemoConAgentProtocol else { throw CocoaError(.xpcConnectionInvalid) }
         proxy.status { version, _ in
-            guard version == AgentEndpoint.protocolVersion else {
+            guard (minimumVersion...AgentEndpoint.protocolVersion).contains(version) else {
                 sink.finish(throwing: self.setupError("ServiceAgent has an incompatible protocol version."))
                 return
             }

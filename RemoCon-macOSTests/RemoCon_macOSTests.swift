@@ -54,6 +54,17 @@ struct RemoCon_macOSTests {
         #expect(result.keyUps == 1)
         #expect(result.samples == 160)
     }
+
+    @Test func retriesFailedKeyReleaseBeforeAcceptingTheNextPress() async throws {
+        let output = RecordingOutput()
+        let session = RemoteSession(keyboard: output, audio: output)
+        let first = RemoteSessionID(deviceID: "first")
+        try await session.handle(.started(first, key: 4))
+        output.failNextRelease = true
+        await #expect(throws: RecordingOutput.Failure.self) { try await session.handle(.stopped(first)) }
+        try await session.handle(.started(RemoteSessionID(deviceID: "next"), key: 5))
+        #expect(output.events == [.begin, .key(4, true), .drain, .key(4, false), .begin, .key(5, true)])
+    }
 }
 
 private final class RecordingOutput: KeyboardOutput, VoiceAudioOutput {
@@ -66,8 +77,16 @@ private final class RecordingOutput: KeyboardOutput, VoiceAudioOutput {
     }
 
     var events: [Event] = []
+    enum Failure: Error { case keyRelease }
+    var failNextRelease = false
 
-    func setKey(_ usage: UInt8, pressed: Bool) { events.append(.key(usage, pressed)) }
+    func setKey(_ usage: UInt8, pressed: Bool) throws {
+        if !pressed && failNextRelease {
+            failNextRelease = false
+            throw Failure.keyRelease
+        }
+        events.append(.key(usage, pressed))
+    }
     func begin() { events.append(.begin) }
     func write(_ samples: [Int16]) { events.append(.samples(samples)) }
     func finish() { events.append(.drain) }

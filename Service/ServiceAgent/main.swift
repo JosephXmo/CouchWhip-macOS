@@ -3,7 +3,7 @@ import Core
 
 final class ServiceAgentDelegate: NSObject, NSXPCListenerDelegate {
     private let service: ServiceAgent
-    init(bus: RemoteEventBus) { service = ServiceAgent(bus: bus) }
+    init(bus: RemoteEventBus, adapters: AdapterHost) { service = ServiceAgent(bus: bus, adapters: adapters) }
 
     func listener(
         _ listener: NSXPCListener,
@@ -22,10 +22,10 @@ if arguments.count == 1, let argument = arguments.first, argument.hasPrefix("--d
     Task {
         do {
             let catalog = try ProviderCatalog()
-            guard argument == "--decode-hid" || catalog.entries.contains(where: { $0.manifest.legacyReplayArgument == argument }) else {
+            guard argument == "--decode-hid" || argument == "--decode-gatt-pcm" || catalog.entries.contains(where: { $0.manifest.legacyReplayArgument == argument }) else {
                 exit(EX_USAGE)
             }
-            try await RemoteProviderHost.decodeHID(catalog: catalog)
+            try await RemoteProviderHost.decodeHID(catalog: catalog, exportPCM: argument == "--decode-gatt-pcm")
             exit(EXIT_SUCCESS)
         } catch {
             FileHandle.standardError.write(Data((error.localizedDescription + "\n").utf8))
@@ -53,14 +53,15 @@ if arguments.first == "--test-dummy-remote" {
     dispatchMain()
 }
 
-let bus = RemoteEventBus()
+let adapters = AdapterHost()
+let bus = RemoteEventBus(onChange: adapters.consume)
 let eventDelegate = RemoteEventListener(bus: bus)
 let events = NSXPCListener(machServiceName: RemoteEventEndpoint.machServiceName)
 events.setConnectionCodeSigningRequirement(AgentEndpoint.appRequirement)
 events.delegate = eventDelegate
 events.resume()
 
-let delegate = ServiceAgentDelegate(bus: bus)
+let delegate = ServiceAgentDelegate(bus: bus, adapters: adapters)
 let listener = NSXPCListener(machServiceName: AgentEndpoint.machServiceName)
 listener.setConnectionCodeSigningRequirement(AgentEndpoint.appRequirement)
 listener.delegate = delegate

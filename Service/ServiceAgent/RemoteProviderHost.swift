@@ -7,10 +7,8 @@ enum RemoteProviderHost {
     static func runVoiceFixture(exportWaveTo output: FileHandle? = nil) async throws -> String {
         let catalog = try ProviderCatalog()
         let entry = try catalog.select(.voiceFixture)
-        let identity = try await identity(for: entry)
-        let process = try await AppExtensionProcess(configuration: .init(appExtensionIdentity: identity))
+        let (identity, process, connection) = try await launch(entry)
         defer { process.invalidate() }
-        let connection = try process.makeXPCConnection()
         defer { connection.invalidate() }
         connection.remoteObjectInterface = NSXPCInterface(with: RemoteProviderProtocol.self)
         connection.resume()
@@ -88,23 +86,53 @@ enum RemoteProviderHost {
         throw failure("Fixture exceeded the diagnostic batch limit.")
     }
 
+    static func diagnostics(for entry: ProviderCatalog.Entry) -> ProviderDiagnostics {
+        ProviderDiagnostics(host: Bundle.main.bundleURL, point: AppExtensionPoint.remoteProvider.id, provider: entry.identifier)
+    }
+
+    static func launch(_ entry: ProviderCatalog.Entry) async throws -> (AppExtensionIdentity, AppExtensionProcess, NSXPCConnection) {
+        let identity = try await identity(for: entry)
+        let process: AppExtensionProcess
+        do { process = try await AppExtensionProcess(configuration: .init(appExtensionIdentity: identity)) }
+        catch { throw diagnostics(for: entry).failure("ExtensionKit could not start the selected driver process.", cause: error) }
+        do { return (identity, process, try process.makeXPCConnection()) }
+        catch {
+            process.invalidate()
+            throw diagnostics(for: entry).failure("The driver process started, but its XPC connection could not be created.", cause: error)
+        }
+    }
+
     static func identity(for entry: ProviderCatalog.Entry) async throws -> AppExtensionIdentity {
-        _ = LSRegisterURL(Bundle.main.bundleURL as CFURL, true)
-        let monitor = try await AppExtensionPoint.Monitor(appExtensionPoint: .remoteProvider)
-        func find() -> AppExtensionIdentity? { monitor.identities.first { $0.bundleIdentifier == entry.identifier } }
-        if let identity = find() { return identity }
+        let d = diagnostics(for: entry)
+        let registration = LSRegisterURL(Bundle.main.bundleURL as CFURL, true)
+        let monitor: AppExtensionPoint.Monitor
+        do { monitor = try await AppExtensionPoint.Monitor(appExtensionPoint: .remoteProvider) }
+        catch { throw d.observation(error) }
+        func find() throws -> AppExtensionIdentity? {
+            let matches = monitor.identities.filter { $0.bundleIdentifier == entry.identifier && $0.extensionPointIdentifier == d.point }
+            guard matches.count <= 1 else {
+                throw d.failure("ExtensionKit returned \(matches.count) enabled identities for this driver. Check for duplicate registered copies of the host.")
+            }
+            return matches.first
+        }
+        if let identity = try find() { return identity }
         let index = Process()
         index.executableURL = URL(fileURLWithPath: "/usr/bin/pluginkit")
         index.arguments = ["-a", entry.url.path]
-        try index.run()
+        do { try index.run() }
+        catch { throw d.failure("Could not ask PlugInKit to index the bundled driver at \(entry.url.path).", cause: error) }
+        defer { if index.isRunning { index.terminate() } }
         let deadline = ContinuousClock.now + .seconds(5)
         while ContinuousClock.now < deadline {
-            if let identity = find() { return identity }
+            try Task.checkCancellation()
+            if let identity = try find() { return identity }
             if !index.isRunning && index.terminationStatus != 0 { break }
             try await Task.sleep(for: .milliseconds(100))
         }
-        if index.isRunning { index.terminate() }
-        throw RemoteProviderHost.failure("\(entry.identifier) unavailable (disabled \(monitor.state.disabledCount), awaiting approval \(monitor.state.unapprovedCount)).")
+        if let identity = try find() { return identity }
+        let state = monitor.state
+        throw d.indexed(enabled: state.identities.count, disabled: state.disabledCount, unapproved: state.unapprovedCount,
+                        registration: registration, indexer: index.isRunning ? "still running" : "exit \(index.terminationStatus)")
     }
 
     static func request<T, Provider>(
