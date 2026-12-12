@@ -1,7 +1,7 @@
 import Foundation
 
 /// The version is negotiated before interpreting any provider-specific payload.
-@objc(RemoConRemoteProvider)
+@objc(CouchWhipRemoteProvider)
 public protocol RemoteProviderProtocol {
     func validateReplay(_ events: Data, reply: @escaping (String?) -> Void)
     func describe(reply: @escaping (Int, Data) -> Void)

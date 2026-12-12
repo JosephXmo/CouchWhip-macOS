@@ -4,7 +4,7 @@ CouchWhip 的 ServiceAgent 通过只读 XPC 订阅让客户端看到设备上线
 
 ## RC003 实测与复测
 
-2026-12-05 使用普通 Apple Development 签名，运行配置面板 → ServiceAgent → ServiceDaemon → PonyBoy 的实际采集链路。RC003 型号扩展解码 HID 报告，面板通过独立的只读 Mach 服务订阅。测试窗口中的第二个面板使用正式的 SwiftUI 按键视图。[交互验收测试](../RemoCon-macOSTests/RemoteEventHardwareTests.swift)
+2026-12-05 使用普通 Apple Development 签名，运行配置面板 → ServiceAgent → ServiceDaemon → PonyBoy 的实际采集链路。RC003 型号扩展解码 HID 报告，面板通过独立的只读 Mach 服务订阅。测试窗口中的第二个面板使用正式的 SwiftUI 按键视图。[交互验收测试](../CouchWhipTests/RemoteEventHardwareTests.swift)
 
 | 操作 | 实测结果 |
 | --- | --- |
@@ -14,15 +14,15 @@ CouchWhip 的 ServiceAgent 通过只读 XPC 订阅让客户端看到设备上线
 
 拆分交付后又完成一次真机复测。临时签名测试宿主从独立交付件加载 RC003Remote，右下角的验收窗口在蓝牙设置上方显示操作提示。这次 B 在序号 3 收到按住快照，A 和 B 在序号 4 均收到一次释放。断开蓝牙和重启 Agent 两组重连检查均通过。交付配置另外通过了签名 LaunchAgent 注册与 XPC 模拟测试，随包 HAL 驱动通过 1,600 帧双读取端回环验证。
 
-当前设备视图覆盖已接管的 HID 会话。ServiceDaemon 读取 IOHID 的 `PhysicalDeviceUniqueID`，缺失时使用本次 I/O Registry 条目的 ID。每次接管另分配会话 UUID。下文的 CoreBluetooth 发现、GATT 清单和多驱动协商描述后续设备发现协议。RC003 当前声明按键能力，音频排空与听写映射键释放顺序由独立的 `RemoteSession` 测试覆盖。[事件协议](../Core/RemoteEventStream.swift) · [语音会话测试](../RemoCon-macOSTests/RemoCon_macOSTests.swift)
+当前设备视图覆盖已接管的 HID 会话。ServiceDaemon 读取 IOHID 的 `PhysicalDeviceUniqueID`，缺失时使用本次 I/O Registry 条目的 ID。每次接管另分配会话 UUID。下文的 CoreBluetooth 发现、GATT 清单和多驱动协商描述后续设备发现协议。RC003 当前声明按键能力，音频排空与听写映射键释放顺序由独立的 `RemoteSession` 测试覆盖。[事件协议](../Core/RemoteEventStream.swift) · [语音会话测试](../CouchWhipTests/CouchWhipTests.swift)
 
-每个订阅最多有一份已发送、待面板确认的消息和 128 份排队变化。自动回归覆盖快照待确认期间松手、慢订阅者溢出后重新订阅、序号缺口和旧设备回调。本次真机记录来自内嵌 RC003Remote 的签名构建。以下命令适用于能运行该扩展的集成测试宿主。独立交付包的真机复测待面板安装流程接通。PonyBoy 内置可充电锂电池，断连步骤在 macOS 蓝牙设置中完成并保留配对。[总线回归测试](../RemoCon-macOSTests/RemoteEventBusTests.swift)
+每个订阅最多有一份已发送、待面板确认的消息和 128 份排队变化。自动回归覆盖快照待确认期间松手、慢订阅者溢出后重新订阅、序号缺口和旧设备回调。本次真机记录来自内嵌 RC003Remote 的签名构建。以下命令适用于能运行该扩展的集成测试宿主。标准交付包通过面板导入签名 App 后的扩展启用和真机采集仍需单独验收。PonyBoy 内置可充电锂电池，断连步骤在 macOS 蓝牙设置中完成并保留配对。[总线回归测试](../CouchWhipTests/RemoteEventBusTests.swift)
 
 ```sh
-TEST_RUNNER_REMOCON_TEST_EVENT_HARDWARE=1 DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer \
-  xcodebuild -project RemoCon-macOS.xcodeproj -scheme RemoCon-macOS \
+TEST_RUNNER_CW_TEST_EVENT_HARDWARE=1 DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer \
+  xcodebuild -project CouchWhip.xcodeproj -scheme CouchWhip \
   -destination 'platform=macOS' -parallel-testing-enabled NO \
-  -only-testing:RemoCon-macOSTests/RemoteEventHardwareTests test
+  -only-testing:CouchWhipTests/RemoteEventHardwareTests test
 ```
 
 ## 第一阶段 · 设备发现

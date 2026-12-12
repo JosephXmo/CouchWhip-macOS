@@ -1,4 +1,4 @@
-# RemoCon 后续工作
+# CouchWhip 后续工作
 
 ## 先打通原始报告
 
@@ -22,7 +22,7 @@
 | 厂商服务 `01BF` | `0001`（WNR） | 唯一可见特征只写。待查原厂客户端是否在贴近、读取或配置 NFC 时向它发命令，记录方向、字节及后续可观测效果。 |
 | `FE59` | `8EC90001`（W/N）、`8EC90002`（WNR），`0003`（R/W/N）、`FF02`（WNR）、`FF03`（N） | 前两项与 Nordic Secure DFU 控制点、数据包 UUID 一致。后三项业务语义未定。上游样机曾从 `0003` 读到 `Version1.0`。复读本机值，同时观察 `0003` 和 `FF03` 通知。用原厂事务核对 `FF02` 的写入用途。 |
 
-SayAll 两个平台的常规 RC003 路径均使用 ATVV。上述未知厂商特征中，有些被上游调查工具订阅过，其业务含义仍待实测。RemoCon 当前运行路径使用 IOHID 获取按键。[SayAll 音频源码研究](sayall-audio.md) · [上游通知探针记录](https://github.com/GetSayAll/remote-mic-app-windows/blob/755f521cecb5ae404fa6501fa2ed852d5a4518a5/hardware/RC003/evidence/gatt-probe-listen1.log)
+SayAll 两个平台的常规 RC003 路径均使用 ATVV。上述未知厂商特征中，有些被上游调查工具订阅过，其业务含义仍待实测。CouchWhip 当前运行路径使用 IOHID 获取按键。[SayAll 音频源码研究](sayall-audio.md) · [上游通知探针记录](https://github.com/GetSayAll/remote-mic-app-windows/blob/755f521cecb5ae404fa6501fa2ed852d5a4518a5/hardware/RC003/evidence/gatt-probe-listen1.log)
 
 - [ ] **优先验证 NFC 与 BLE 是否联动。** Android 已识别同一遥控器上的 NFC-A / NDEF Type 2 标签，可写容量 492 字节，上次读取未返回 NDEF 消息。候选解释包括独立被动标签、贴近触发 BLE 通知，以及原厂客户端通过 BLE 配置标签内容。[NFC 实物读数](rc003.md#nfc-实物读数)
 - [ ] **做时间对照。** 先在 Mac 订阅上述未知通知，记录订阅确认和初值。用同一手机交替做静置、关闭 NFC 后贴近、开启 NFC 后贴近并读取三组操作，各重复至少三次。用同一时钟标记贴近、移开、读卡成功及通知到达，保存服务 UUID、特征 UUID、原始字节。另做一次仅按键的对照，辨别按键或唤醒产生的通知。
@@ -45,7 +45,6 @@ SayAll 两个平台的常规 RC003 路径均使用 ATVV。上述未知厂商特�
 - [x] v1 由 CW 主窗口选择适配器，ServiceAgent 创建 UNIX socketpair，并在启动进程时传入子端。动作声明、回执、取消与断连见[适配器开发指南](action-adapters.md)。
 - [x] 外部适配器可自行启动，通过主面板提供的命名 UNIX socket 和独立凭据与 Agent 建连。已测试与子进程适配器并存、热映射、断线重连及撤销。[外部协议与验收](action-adapters.md)
 - [x] 在 Capture RC003 的正常入口完成 ATVV 订阅、型号扩展解码及 Agent 实时送音。真机交付 61,440 个样本；另用独立客户端从公开的单输入设备录到与参考语音逐样本一致的 60,240 个样本。[音频验收](virtual-microphone.md)
-- [ ] Terminal 系统听写验收：验证目标开始接收、输入行出现文本以及松键后结束。2026-12-10 已验证适配器握手、同会话热映射和真机按键。用户已验证手动从 Edit → Start Dictation… 启动后，按住遥控器说话能输入文字。自动启动复测仍未出字。适配器连接保持，Agent 送出 44,640 个样本；AX 返回 -25204，同期内核记录 TerminalAdapter 的 App Sandbox 拒绝访问辅助功能服务。当前继承沙盒的方案无法自动点按菜单。
 - [x] 主窗口从适配器声明中选择动作，支持按设备即时重映射。持续调用固定接收方及调用 ID，处理松开、设备断连、卸载和适配器退出。[开发指南](action-adapters.md)
 - [x] 为 CW - Mixed Voice 和 CW - Selected Voice 发布独立输入和音量。Agent 按来源并发采集，主面板选择和清除主要控制设备；已用两个系统录音客户端验证混合、切换、无选择和来源断开。[双路实录与复测](virtual-microphone.md)
 

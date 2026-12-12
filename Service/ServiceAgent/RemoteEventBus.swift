@@ -15,7 +15,7 @@ final class RemoteEventBus {
         }
     }
 
-    private let queue = DispatchQueue(label: "xyz.arianet.remocon.event-state")
+    private let queue = DispatchQueue(label: "xyz.arianet.couchwhip.event-state")
     private let epoch = UUID()
     private let capacity: Int
     private var sequence: UInt64 = 0

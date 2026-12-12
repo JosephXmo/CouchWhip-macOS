@@ -31,8 +31,8 @@ Mac 订阅 0003 和 0004 后向 0002 写入能力查询，收到 `0B 01 00 02 03
 | [第一段](../Fixtures/RC003/2026-12-07-atvv/voice-1.wav) | 251 | 60,240 | 3.765 秒 | 第一段1、2、3 |
 | [第二段](../Fixtures/RC003/2026-12-07-atvv/voice-2.wav) | 244 | 58,560 | 3.660 秒 | 第二段456 |
 
-IOHID 同期交付四条 ID 1 报告，对应两次 F5 按下和松开；没有观察到报告 6、7、8。以 Mac 收到回调的时刻计算，第一段首包比 HID 按下晚 158.4 ms，第二段首包比 HID 按下早 29.2 ms。两段末包分别比 HID 松开早 16.1 ms 和 15.0 ms。后续实时交付应以 ATVV 流开始记录音频，否则第二段的首包可能丢失。
+IOHID 同期交付四条 ID 1 报告，对应两次 F5 按下和松开，未观察到报告 6、7、8。以 Mac 收到回调的时刻计算，第一段首包比 HID 按下晚 158.4 ms，第二段首包比 HID 按下早 29.2 ms。两段末包分别比 HID 松开早 16.1 ms 和 15.0 ms。实时采集从 ATVV 流开始时接收音频，避免等待 HID 按下时丢失首包。
 
 型号扩展按协商帧长累积通知，跨帧保持解码状态，流结束时丢弃未完成的尾帧。已知传输中断会清除残片和解码状态，等待下一次开始。音频通知没有已验证的包序号，静默丢失一个完整包时，解码器无法单凭载荷定位缺口。当前扩展在未经本机验证的同步通知后等待下一次开始。[解码器](../RC003Remote/ATVVVoiceDecoder.swift)
 
-运行 `python3 Tools/test-rc003-voice.py /path/to/RemoCon-macOS.app` 可用内嵌本版 RC003Remote 的签名宿主复测。Agent 的 `--decode-gatt-pcm` 从标准输入读取上述 JSONL，经 XPC 将 GATT 通知交给型号扩展，并向标准输出写小端 PCM。两段 WAV 的参考样本由独立的 Python audioop 解码生成，签名扩展输出逐样本相同。回归另外覆盖跨通知拼帧、短尾帧、显式缺包和半帧时断连。日常采集到虚拟麦克风的实时交付属于后续任务。[回放验收](../Tools/test-rc003-voice.py)
+运行 `python3 Tools/test-rc003-voice.py /path/to/CouchWhip.app` 可用内嵌本版 RC003Remote 的签名集成测试包复测。Agent 的 `--decode-gatt-pcm` 从标准输入读取上述 JSONL，经 XPC 将 GATT 通知交给型号扩展，并向标准输出写小端 PCM。两段 WAV 的参考样本由独立的 Python audioop 解码生成，签名扩展输出逐样本相同。回归另外覆盖跨通知拼帧、短尾帧、显式缺包和半帧时断连。实时音频由 Agent 路由到 [Mixed 和 Selected 两个虚拟麦克风](virtual-microphone.md)。[构建集成测试包](model-driver-development.md#5-构建签名集成测试包并进行第一次回放) · [回放验收](../Tools/test-rc003-voice.py)

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run a signed, built RemoCon agent under launchd with the configuration app closed."""
+"""Run a signed, built CouchWhip agent under launchd with the configuration app closed."""
 import argparse
 import os
 from pathlib import Path
@@ -36,15 +36,15 @@ def check_wave(path):
 
 def run(app, wave_path):
     contents = app / "Contents"
-    with (contents / "Library/LaunchAgents/xyz.arianet.RemoCon.service.plist").open("rb") as stream:
+    with (contents / "Library/LaunchAgents/xyz.arianet.CouchWhip.service.plist").open("rb") as stream:
         agent = app / plistlib.load(stream)["BundleProgram"]
     if not agent.is_file():
         raise SystemExit(f"Missing agent at {agent}")
-    assert_absent("RemoCon-macOS")
+    assert_absent("CouchWhip")
     assert_absent("DummyRemote")
     domain = f"gui/{os.getuid()}"
-    label = f"xyz.arianet.RemoCon.test.{uuid.uuid4()}"
-    with tempfile.TemporaryDirectory(prefix="remocon-headless-") as directory:
+    label = f"xyz.arianet.CouchWhip.test.{uuid.uuid4()}"
+    with tempfile.TemporaryDirectory(prefix="couchwhip-headless-") as directory:
         path = Path(directory)
         output = path / "output"
         job = path / "agent.plist"
@@ -65,7 +65,7 @@ def run(app, wave_path):
                 time.sleep(0.2)
             else:
                 raise SystemExit("Timed out waiting for the agent.")
-            assert_absent("RemoCon-macOS")
+            assert_absent("CouchWhip")
             diagnostic = (path / "stderr").read_text().strip()
             if "last exit code = 0\n" not in status:
                 print(diagnostic, file=sys.stderr)
@@ -90,7 +90,7 @@ def run(app, wave_path):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("app", type=Path, help="Path to the built RemoCon-macOS.app")
+    parser.add_argument("app", type=Path, help="Path to the built CouchWhip.app")
     parser.add_argument("--wav", type=Path, metavar="FILE", help="Verify and save the decoded fixture as WAV")
     args = parser.parse_args()
     run(args.app.resolve(), args.wav)

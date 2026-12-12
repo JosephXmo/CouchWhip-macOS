@@ -6,7 +6,7 @@ CW 的 ServiceAgent 将用户选定的逻辑按钮映射为动作，通过本地
 
 | 方式 | 如何启动 | 如何连接 | 用户在主窗口的操作 |
 | --- | --- | --- | --- |
-| CW 启动的子进程 | Agent 启动用户选中的可执行文件或 App bundle 中的可执行入口 | 从 `CW_ADAPTER_FD` 取得已连接的双向 UNIX socket，当前描述符为 0 | **Launch adapter…** 选择程序。内置适配器可直接点 **Use Terminal adapter** |
+| CW 启动的子进程 | Agent 启动用户选中的可执行文件或 App bundle 中的可执行入口 | 从 `CW_ADAPTER_FD` 取得已连接的双向 UNIX socket，当前描述符为 0 | 在 **File → Launch Action Adapter…** 选择程序 |
 | 外部独立进程 | 目标 App、其插件或用户启动适配器进程 | 连接面板给出的命名 UNIX socket，以已配对凭据完成双向认证 | **Externally started adapters → External adapter ID → Pair…**，把路径和配对密钥交给该适配器 |
 
 两种方式都使用相同的动作清单、收发协议及确认语义。外部进程保有自己的生命周期、沙盒和自动化授权。CW 关闭 socket 后，外部进程可以继续运行；它自行决定是否重新连接。CW 创建的子进程在 EOF 时完成清理并退出，Agent 在关闭写端后 1 秒对仍在运行的子进程发送终止请求。已开始的持续动作须在 EOF 时统一取消。关闭时若仍积压先前的动作，CW 丢弃未发完的数据并关闭写端；如果只剩取消消息，最多等待 500 ms 让接收端读取。客户端也应将尾帧不完整视为本次连接结束。
@@ -131,7 +131,7 @@ client proof Plh/udZbU8HzQdt+Ui2naK7Fu0KiESKKnocVYhDnCAI=
 
 听写适配器可声明 `{"id":"dictate","name":"听写","kind":"hold","microphone":true}`，它可以映射到逻辑 voice 键。Agent 在 ATVV 流开始时固定动作，按音频排空时机交付 end；设备中断走 cancel。Mixed Voice 接收所有来源，保持采集，不等待某个适配器的 begin 回复。Selected Voice 取自主面板的主要控制设备，适配器准备期间由音频路由保留该来源的开头。适配器只从动作 socket 接收执行指令，目标应用从 Core Audio 选择相应的虚拟输入。用户切换主要控制设备时的路由和缓冲行为见音频说明。[音频设备与验收](virtual-microphone.md)
 
-内置 Terminal 适配器声明 `activate`（显示 Terminal）和 `dictate`（在 Terminal 中听写）。2026-12-10 已验证映射即时生效，手动点击 Terminal 的 Edit → Start Dictation… 后按住 RC003 说话可以在输入行出字。自动点按菜单曾返回 AX -25204，同期内核记录了子进程继承的 App Sandbox 拒绝访问辅助功能服务。用户授予辅助功能权限后仍有此限制。用户决定是否执行输入行的内容。独立运行的第三方适配器具有自己的进程身份和权限，需在对应分发环境中核对目标 API。
+独立运行的第三方适配器具有自己的进程身份和权限，需在对应分发环境中核对目标 API。
 
 ## 可复现的验收步骤
 

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+    <key>Label</key><string>xyz.arianet.CouchWhip.capture</string>
+    <key>AssociatedBundleIdentifiers</key><array><string>xyz.arianet.CouchWhip</string></array>
+    <key>BundleProgram</key><string>Contents/Helpers/ServiceDaemon.app/Contents/MacOS/ServiceDaemon</string>
+    <key>MachServices</key><dict>
+        <key>9SC32G83UR.xyz.arianet.couchwhip.capture</key><true/>
+        <key>9SC32G83UR.xyz.arianet.couchwhip.hal</key><true/>
+    </dict>
+</dict></plist>

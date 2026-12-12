@@ -1,16 +1,16 @@
 import Foundation
 
 public enum RemoteEventEndpoint {
-    public static let machServiceName = "9SC32G83UR.xyz.arianet.remocon.events"
+    public static let machServiceName = "9SC32G83UR.xyz.arianet.couchwhip.events"
     public static let version = 1
 }
 
-@objc(RemoConEventSubscription)
+@objc(CouchWhipEventSubscription)
 public protocol RemoteEventSubscription {
     func subscribe(version: Int, reply: @escaping (Bool) -> Void)
 }
 
-@objc(RemoConEventReceiver)
+@objc(CouchWhipEventReceiver)
 public protocol RemoteEventReceiver {
     /// Acknowledge after applying the frame. At most one frame is in flight.
     func receive(_ frame: Data, reply: @escaping () -> Void)

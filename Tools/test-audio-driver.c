@@ -110,7 +110,7 @@ static void checkSignal(const Route *route, UInt32 reader, float gain, int64_t o
 
 int main(int argc, char **argv) {
     if (argc != 2 && argc != 3) {
-        fprintf(stderr, "usage: %s /absolute/RemoConAudio.driver [1600-sample-int16le.raw]\n", argv[0]);
+        fprintf(stderr, "usage: %s /absolute/CouchWhipAudio.driver [1600-sample-int16le.raw]\n", argv[0]);
         return 2;
     }
     CFURLRef url = CFURLCreateFromFileSystemRepresentation(NULL, (const UInt8 *)argv[1], strlen(argv[1]), true);
@@ -126,8 +126,8 @@ int main(int argc, char **argv) {
     assert(!(*driver)->Initialize(driver, &host));
 
     Route mixed = {0}, selected = {0};
-    inspectRoute(&mixed, CFSTR("CW - Mixed Voice"), CFSTR("xyz.arianet.RemoCon.Microphone"), CFSTR("xyz.arianet.RemoCon.AgentFeed"));
-    inspectRoute(&selected, CFSTR("CW - Selected Voice"), CFSTR("xyz.arianet.RemoCon.SelectedVoice"), CFSTR("xyz.arianet.RemoCon.SelectedVoice.AgentFeed"));
+    inspectRoute(&mixed, CFSTR("CW - Mixed Voice"), CFSTR("xyz.arianet.CouchWhip.Microphone"), CFSTR("xyz.arianet.CouchWhip.AgentFeed"));
+    inspectRoute(&selected, CFSTR("CW - Selected Voice"), CFSTR("xyz.arianet.CouchWhip.SelectedVoice"), CFSTR("xyz.arianet.CouchWhip.SelectedVoice.AgentFeed"));
     assert(translate(CFSTR("unknown.uid")) == kAudioObjectUnknown);
     AudioObjectID ids[4], owned[4];
     property(kAudioObjectPlugInObject, kAudioPlugInPropertyDeviceList, kAudioObjectPropertyScopeGlobal, sizeof(ids), ids);

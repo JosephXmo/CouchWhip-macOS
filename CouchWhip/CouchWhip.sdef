@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE dictionary SYSTEM "file://localhost/System/Library/DTDs/sdef.dtd">
+<dictionary title="CouchWhip">
+    <suite name="CouchWhip Suite" code="CWhp" description="Inspect the CouchWhip background service.">
+        <command name="check agent status" code="CWhpaSts" description="Get the registration status of the CouchWhip LaunchAgent.">
+            <cocoa class="CouchWhipAgentStatusCommand"/>
+            <result type="text" description="One of disabled, enabled, requires approval, unavailable, or unknown."/>
+        </command>
+    </suite>
+</dictionary>

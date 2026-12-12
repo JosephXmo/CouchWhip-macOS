@@ -60,7 +60,7 @@ final class AdapterHost: @unchecked Sendable {
         }
     }
 
-    private let queue = DispatchQueue(label: "xyz.arianet.remocon.adapter")
+    private let queue = DispatchQueue(label: "xyz.arianet.couchwhip.adapter")
     private var peers: [UUID: Peer] = [:]
     private var detail = "No adapter loaded"
     private var held: [Key: Hold] = [:]

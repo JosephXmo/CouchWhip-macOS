@@ -4,7 +4,7 @@ import IOKit.hid
 import SystemConfiguration
 
 // Device matching, all HID callbacks, and all lease changes run on this serial queue.
-private let captureQueue = DispatchQueue(label: "xyz.arianet.remocon.capture")
+private let captureQueue = DispatchQueue(label: "xyz.arianet.couchwhip.capture")
 
 private final class Lease: NSObject, CaptureProtocol {
     private static var owners = Set<UInt64>()
@@ -38,75 +38,64 @@ private final class Lease: NSObject, CaptureProtocol {
     }
 
     func acquireDevice(reply: @escaping (Int, Int, String, String?) -> Void) {
-        acquire { device, error in
+        acquire(matching: Self.isRC003) { device, error in
             reply(Int(device?.vendorID ?? 0), Int(device?.productID ?? 0), device?.transport ?? "", error)
-        }
-    }
-
-    private static func connected() -> [(IOHIDDevice, CapturedHIDDevice)] {
-        let manager = IOHIDManagerCreate(nil, 0)
-        let match: [String: Any] = [kIOHIDVendorIDKey: 0x2717, kIOHIDProductIDKey: 0x32B8,
-                                    kIOHIDTransportKey: "Bluetooth Low Energy"]
-        IOHIDManagerSetDeviceMatching(manager, match as CFDictionary)
-        let devices = IOHIDManagerCopyDevices(manager) as? Set<IOHIDDevice> ?? []
-        let found: [(IOHIDDevice, CapturedHIDDevice)] = devices.compactMap { device in
-            var registryID: UInt64 = 0
-            guard IORegistryEntryGetRegistryEntryID(IOHIDDeviceGetService(device), &registryID) == KERN_SUCCESS else { return nil }
-            let physical = IOHIDDeviceGetProperty(device, kIOHIDPhysicalDeviceUniqueIDKey as CFString) as? String
-            let identity = physical.flatMap { $0.isEmpty ? nil : "hid:" + $0 } ?? "ioreg:" + String(registryID)
-            let serial = (IOHIDDeviceGetProperty(device, kIOHIDSerialNumberKey as CFString) as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
-            let info = CapturedHIDDevice(vendorID: 0x2717, productID: 0x32B8, transport: "Bluetooth Low Energy",
-                                         deviceID: identity, name: IOHIDDeviceGetProperty(device, kIOHIDProductKey as CFString) as? String,
-                                         registryID: registryID, serialNumber: serial.flatMap { $0.isEmpty ? nil : $0 })
-            return (device, info)
-        }
-        let counts = Dictionary(grouping: found.compactMap { $0.1.serialNumber }, by: { $0 }).mapValues(\.count)
-        let identityCounts = Dictionary(grouping: found, by: { $0.1.deviceID }).mapValues(\.count)
-        return found.map { device, entry in
-            var info = entry
-            if identityCounts[entry.deviceID, default: 0] > 1, let registry = entry.registryID {
-                info.deviceID = "ioreg:" + String(registry)
-            }
-            if let serial = info.serialNumber, counts[serial] != 1 { info.serialNumber = nil }
-            return (device, info)
         }
     }
 
     func connectedDevices(reply: @escaping (Data?, String?) -> Void) {
         captureQueue.async {
             guard self.isConsoleUser else { reply(nil, "Only the active login session can enumerate remotes."); return }
-            do { reply(try JSONEncoder().encode(Self.connected().map { $0.1 }), nil) }
+            do { reply(try JSONEncoder().encode(HIDInventory.connected().map { $0.1 }), nil) }
             catch { reply(nil, error.localizedDescription) }
         }
     }
 
     func acquireDeviceInfo(reply: @escaping (Data?, String?) -> Void) {
-        acquireInfo(nil, reply: reply)
+        acquireInfo(nil, matching: Self.isRC003, reply: reply)
     }
 
     func acquireDevice(at registryID: UInt64, reply: @escaping (Data?, String?) -> Void) {
-        acquireInfo(registryID, reply: reply)
+        acquireInfo(registryID, matching: Self.isRC003, reply: reply)
     }
 
-    private func acquireInfo(_ id: UInt64?, reply: @escaping (Data?, String?) -> Void) {
-        acquire(at: id) { device, error in
+    func acquireSupportedDevice(at registryID: UInt64, vendorID: Int, productID: Int, transport: String,
+                                reply: @escaping (Data?, String?) -> Void) {
+        guard let vid = UInt16(exactly: vendorID), let pid = UInt16(exactly: productID) else {
+            reply(nil, "The requested Bluetooth HID model is invalid.")
+            return
+        }
+        // Only the signed Agent can request a lease. Recheck its selected model
+        // against the live OS identity so a stale selection cannot seize a different device.
+        acquireInfo(registryID, matching: { $0.vendorID == vid && $0.productID == pid && $0.transport == transport },
+                    reply: reply)
+    }
+
+    private static func isRC003(_ info: CapturedHIDDevice) -> Bool {
+        info.vendorID == 0x2717 && info.productID == 0x32B8 && info.transport == "Bluetooth Low Energy"
+    }
+
+    private func acquireInfo(_ id: UInt64?, matching allowed: @escaping (CapturedHIDDevice) -> Bool,
+                             reply: @escaping (Data?, String?) -> Void) {
+        acquire(at: id, matching: allowed) { device, error in
             do { reply(try device.map { try JSONEncoder().encode($0) }, error) }
             catch { reply(nil, error.localizedDescription) }
         }
     }
 
-    private func acquire(at requested: UInt64? = nil, _ reply: @escaping (CapturedHIDDevice?, String?) -> Void) {
+    private func acquire(at requested: UInt64? = nil, matching allowed: @escaping (CapturedHIDDevice) -> Bool,
+                         _ reply: @escaping (CapturedHIDDevice?, String?) -> Void) {
         captureQueue.async {
             func reject(_ message: String) { reply(nil, message) }
             if let failure = self.failure { reject(failure); return }
-            guard self.isConsoleUser else { reject("Only the active login session can capture RC003."); return }
-            let candidates = Self.connected().filter { requested == nil || $0.1.registryID == requested }
+            guard self.isConsoleUser else { reject("Only the active login session can capture Bluetooth HID devices."); return }
+            let candidates = HIDInventory.connected().filter { (requested == nil || $0.1.registryID == requested) && allowed($0.1) }
             guard candidates.count == 1, let (device, info) = candidates.first, let registryID = info.registryID else {
-                reject("Expected one matching RC003. Found \(candidates.count)."); return
+                reject("Expected one matching Bluetooth HID device. Found \(candidates.count)."); return
             }
-            guard self.device == nil, !Self.owners.contains(registryID) else { reject("RC003 is already in use."); return }
+            guard self.device == nil, !Self.owners.contains(registryID) else { reject("The Bluetooth HID device is already in use."); return }
             guard let capacity = IOHIDDeviceGetProperty(device, kIOHIDMaxInputReportSizeKey as CFString) as? Int,
-                  (1...HIDReportBatch.maxReportBytes).contains(capacity) else { reject("Invalid RC003 report descriptor."); return }
+                  (1...HIDReportBatch.maxReportBytes).contains(capacity) else { reject("Invalid HID report descriptor."); return }
             let status = IOHIDDeviceOpen(device, IOOptionBits(kIOHIDOptionsTypeSeizeDevice))
             guard status == kIOReturnSuccess else {
                 self.refreshOnDisconnect = IOHIDCheckAccess(kIOHIDRequestTypeListenEvent) != kIOHIDAccessTypeGranted
@@ -124,7 +113,7 @@ private final class Lease: NSObject, CaptureProtocol {
                 guard let ctx else { return }
                 let lease = Unmanaged<Lease>.fromOpaque(ctx).takeUnretainedValue()
                 guard lease.device != nil else { return }
-                guard result == kIOReturnSuccess else { lease.close("RC003 report delivery failed."); return }
+                guard result == kIOReturnSuccess else { lease.close("HID report delivery failed."); return }
                 guard type == kIOHIDReportTypeInput else { return }
                 guard let reportID = UInt8(exactly: id), length >= 0, length <= lease.bufferCapacity else {
                     lease.close("Invalid HID input report metadata.")
@@ -139,7 +128,7 @@ private final class Lease: NSObject, CaptureProtocol {
                 lease.flush()
             }, context)
             IOHIDDeviceRegisterRemovalCallback(device, { ctx, _, _ in
-                if let ctx { Unmanaged<Lease>.fromOpaque(ctx).takeUnretainedValue().close("RC003 disconnected.") }
+                if let ctx { Unmanaged<Lease>.fromOpaque(ctx).takeUnretainedValue().close("Bluetooth HID device disconnected.") }
             }, context)
             IOHIDDeviceSetDispatchQueue(device, captureQueue)
             // Cancellation completes after all queued C callbacks have returned.
@@ -153,7 +142,7 @@ private final class Lease: NSObject, CaptureProtocol {
             timer.setEventHandler { [self] in
                 if !self.isConsoleUser { self.close("The console user changed."); return }
                 if self.lastRead.duration(to: .now) > .seconds(15) {
-                    self.close("The Agent stopped reading RC003 reports.")
+                    self.close("The Agent stopped reading HID reports.")
                     return
                 }
                 self.flush() // Empty heartbeat allows the Agent to check the connection.
@@ -227,7 +216,12 @@ private final class ServiceDaemon: NSObject, NSXPCListenerDelegate {
         listener.setConnectionCodeSigningRequirement(CaptureEndpoint.agentRequirement)
         listener.delegate = delegate
         listener.resume()
-        withExtendedLifetime((delegate, listener)) { dispatchMain() }
+        let installer = HALInstaller()
+        let halListener = NSXPCListener(machServiceName: HALEndpoint.mach)
+        halListener.setConnectionCodeSigningRequirement(HALEndpoint.appRequirement)
+        halListener.delegate = installer
+        halListener.resume()
+        withExtendedLifetime((delegate, listener, installer, halListener)) { dispatchMain() }
     }
 
     func listener(_ listener: NSXPCListener, shouldAcceptNewConnection connection: NSXPCConnection) -> Bool {

@@ -31,10 +31,12 @@ struct ProviderDiagnostics {
         return failure(title + " " + check, cause: error)
     }
 
-    func indexed(enabled: Int, disabled: Int, unapproved: Int, registration: Int32, indexer: String) -> NSError {
+    func indexed(enabled: Int, disabled: Int, unapproved: Int, registration: Int32, indexer: String,
+                 installed: Bool = false) -> NSError {
         let hint = unapproved > 0 ? " Review pending extensions in System Settings." : ""
         let disabledHint = disabled > 0 ? " Review disabled extensions in System Settings." : ""
-        return failure("The bundled driver has no enabled ExtensionKit identity. This point reports \(enabled) enabled, \(disabled) disabled, \(unapproved) awaiting approval.\(hint)\(disabledHint) Host registration status \(registration), indexer \(indexer).")
+        let carrierHint = installed ? " Keep the signed model driver app in Applications and enable its extension in System Settings." : ""
+        return failure("The driver has no enabled ExtensionKit identity. This point reports \(enabled) enabled, \(disabled) disabled, \(unapproved) awaiting approval.\(carrierHint)\(hint)\(disabledHint) Host registration status \(registration), indexer \(indexer).")
     }
 
     func failure(_ message: String, cause: Error? = nil) -> NSError {
@@ -46,7 +48,7 @@ struct ProviderDiagnostics {
             info[NSUnderlyingErrorKey] = cause as NSError
         }
         info[NSLocalizedDescriptionKey] = text
-        return NSError(domain: "RemoCon.ProviderHost", code: 1, userInfo: info)
+        return NSError(domain: "CouchWhip.ProviderHost", code: 1, userInfo: info)
     }
 
     private static func causes(_ error: Error) -> [NSError] {

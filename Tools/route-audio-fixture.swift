@@ -35,7 +35,7 @@ struct RouteAudioFixture {
     }
 
     static func run() async throws {
-        let gains = try [inputGain("xyz.arianet.RemoCon.Microphone"), inputGain("xyz.arianet.RemoCon.SelectedVoice")]
+        let gains = try [inputGain("xyz.arianet.CouchWhip.Microphone"), inputGain("xyz.arianet.CouchWhip.SelectedVoice")]
         let suite = "CW.AudioFixture." + UUID().uuidString
         guard let defaults = UserDefaults(suiteName: suite) else { throw CocoaError(.featureUnsupported) }
         defer { defaults.removePersistentDomain(forName: suite) }

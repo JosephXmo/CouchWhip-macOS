@@ -4,20 +4,20 @@
 
 | 用途 | HAL 设备名称 | 稳定 UID | 声道 |
 | --- | --- | --- | --- |
-| 应用录制混音 | CW - Mixed Voice | `xyz.arianet.RemoCon.Microphone` | 1 进 0 出 |
-| 应用录制主设备 | CW - Selected Voice | `xyz.arianet.RemoCon.SelectedVoice` | 1 进 0 出 |
-| Agent 写入混音 | CW Agent Feed - Mixed | `xyz.arianet.RemoCon.AgentFeed` | 隐藏，0 进 1 出 |
-| Agent 写入主设备 | CW Agent Feed - Selected | `xyz.arianet.RemoCon.SelectedVoice.AgentFeed` | 隐藏，0 进 1 出 |
+| 应用录制混音 | CW - Mixed Voice | `xyz.arianet.CouchWhip.Microphone` | 1 进 0 出 |
+| 应用录制主设备 | CW - Selected Voice | `xyz.arianet.CouchWhip.SelectedVoice` | 1 进 0 出 |
+| Agent 写入混音 | CW Agent Feed - Mixed | `xyz.arianet.CouchWhip.AgentFeed` | 隐藏，0 进 1 出 |
+| Agent 写入主设备 | CW Agent Feed - Selected | `xyz.arianet.CouchWhip.SelectedVoice.AgentFeed` | 隐藏，0 进 1 出 |
 
-Mixed 延用原 **RemoCon Microphone** 的 UID 和送音 UID。原先按 UID 保存选择的应用升级后继续收混音。设备列表中的名称允许变化。Agent 按 UID 定位两个输出端，录音应用按 UID 定位两个输入端。
+命名迁移后，四个设备使用上表中的 CouchWhip UID。升级时若录音应用仍保存旧 UID，请重新选择 **CW - Mixed Voice** 或 **CW - Selected Voice**。Agent 按各自的 UID 定位两个送音端。
 
 ## 设备与时钟
 
-`RemoConAudio.driver` 使用 macOS 的 `AudioServerPlugInDriverInterface`。四个端点共用一个时钟域，时基在驱动初始化时建立。每个样本占 4 字节，格式为单声道、16 kHz、本机字节序的 Float32。[HAL 实现](../RemoConAudio/Driver.c)
+`CouchWhipAudio.driver` 使用 macOS 的 `AudioServerPlugInDriverInterface`。四个端点共用一个时钟域，时基在驱动初始化时建立。每个样本占 4 字节，格式为单声道、16 kHz、本机字节序的 Float32。[HAL 实现](../CouchWhipAudio/Driver.c)
 
 每路用独立的环形缓冲区把送音端的帧交给对应的录音端。环形缓冲区各保留 32,768 帧，录音端报告 2,048 帧（128 ms）固定延迟。同一路上的多个客户端可读取相同的时间段。未写入、已过期或被禁用的输入返回零。某一路的最后一个客户端停止后，该路下次启动会清空缓冲区，另一条路仍按原时钟继续运行。
 
-两个麦克风在 Audio MIDI Setup 中分别提供输入主音量。增益在读取时施加，默认 1.0，设为 0 即静音。每路分别发布标量音量和分贝属性变更。隐藏属性控制普通设备列表的展示范围。[设备属性](../RemoConAudio/Properties.c)
+两个麦克风在 Audio MIDI Setup 中分别提供输入主音量。增益在读取时施加，默认 1.0，设为 0 即静音。每路分别发布标量音量和分贝属性变更。隐藏属性控制普通设备列表的展示范围。[设备属性](../CouchWhipAudio/Properties.c)
 
 Agent 在物理语音边沿固定目标适配器。Mixed 持续解码接收音频；每只遥控器的 Selected 路径独立按顺序等待 begin 回执、播放及排空。上一段 Selected 回执延迟时，下一段 Mixed 仍然可以录入。每个源最多缓冲 512 条 Selected 事件。超限会取消该源的 Selected 投递，在下次流开始时重新建立。用 `Tools/test-selected-delivery.swift` 与 `Service/ServiceAgent/SelectedVoiceDelivery.swift`、当前 Core.framework 编译可复测连续两段和回执等待期间的取消。
 
@@ -28,10 +28,10 @@ Agent 在物理语音边沿固定目标适配器。Mixed 持续解码接收音�
 ```sh
 export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
 audio_build=$(mktemp -d)
-xcodebuild -project RemoCon-macOS.xcodeproj -scheme RemoConAudio \
+xcodebuild -project CouchWhip.xcodeproj -scheme CouchWhipAudio \
   -configuration Release -destination 'platform=macOS' \
   -derivedDataPath "$audio_build" build
-driver="$audio_build/Build/Products/Release/RemoConAudio.driver"
+driver="$audio_build/Build/Products/Release/CouchWhipAudio.driver"
 codesign --verify --strict --verbose=2 "$driver"
 xcrun clang -std=c17 -Wall -Wextra -Werror Tools/test-audio-driver.c \
   -framework CoreAudio -framework CoreFoundation -o "$audio_build/audio-probe"
@@ -42,7 +42,7 @@ xcrun clang -std=c17 -Wall -Wextra -Werror Tools/test-audio-driver.c \
 
 ## 安装与验证记录
 
-要让系统和录音应用列出双麦克风，Core Audio 需要从 `/Library/Audio/Plug-Ins/HAL` 加载新版签名的 `RemoConAudio.driver`。安装涉及管理员权限，重启 Core Audio 会短暂中断本机音频。安装后在 Audio MIDI Setup 核对两个公开设备均显示一个输入声道，并在两个录音客户端中分别选择 Mixed 与 Selected。
+要让系统和录音应用列出双麦克风，Core Audio 需要从 `/Library/Audio/Plug-Ins/HAL` 加载新版签名的 `CouchWhipAudio.driver`。先在 **CouchWhip → Background Services** 注册并批准 ServiceDaemon，再通过 **CouchWhip → Audio Driver** 安装、更新或卸载。管理操作完成后，应用会检查 Core Audio 是否已加载变更，并在需要时提示重启。在 Audio MIDI Setup 核对两个公开设备均显示一个输入声道，再在录音客户端中选择 Mixed 或 Selected。
 
 ### 通过系统录音客户端复测
 

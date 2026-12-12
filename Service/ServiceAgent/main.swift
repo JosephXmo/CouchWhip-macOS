@@ -9,7 +9,7 @@ final class ServiceAgentDelegate: NSObject, NSXPCListenerDelegate {
         _ listener: NSXPCListener,
         shouldAcceptNewConnection connection: NSXPCConnection
     ) -> Bool {
-        connection.exportedInterface = NSXPCInterface(with: RemoConAgentProtocol.self)
+        connection.exportedInterface = NSXPCInterface(with: CouchWhipAgentProtocol.self)
         connection.exportedObject = service
         connection.resume()
         return true

@@ -21,7 +21,7 @@ enum RemoteProviderHost {
         let descriptor = try JSONDecoder().decode(ProviderDescriptor.self, from: metadata)
         let id = RemoteSessionID(deviceID: identity.bundleIdentifier)
         let peerPID = connection.processIdentifier
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("remocon-\(id.generation.uuidString).wav")
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("couchwhip-\(id.generation.uuidString).wav")
         defer { try? FileManager.default.removeItem(at: url) }
         let keyboard = DiagnosticVoiceKey()
         let recording = try WaveRecordingOutput(url: url)
@@ -95,10 +95,49 @@ enum RemoteProviderHost {
         let process: AppExtensionProcess
         do { process = try await AppExtensionProcess(configuration: .init(appExtensionIdentity: identity)) }
         catch { throw diagnostics(for: entry).failure("ExtensionKit could not start the selected driver process.", cause: error) }
-        do { return (identity, process, try process.makeXPCConnection()) }
+        do {
+            let connection = try process.makeXPCConnection()
+            if entry.isInstalled { connection.setCodeSigningRequirement(try entry.signingRequirement()) }
+            return (identity, process, connection)
+        }
         catch {
             process.invalidate()
             throw diagnostics(for: entry).failure("The driver process started, but its XPC connection could not be created.", cause: error)
+        }
+    }
+
+    private static let indexLock = NSLock()
+    private static var indexedBundledDrivers: Set<URL> = []
+
+    /// A missing key means an enabled matching identity is currently available.
+    static func driverAvailability(for entries: [ProviderCatalog.Entry]) async -> [String: String] {
+        guard !entries.isEmpty else { return [:] }
+        let registration = LSRegisterURL(Bundle.main.bundleURL as CFURL, true)
+        do {
+            let monitor = try await AppExtensionPoint.Monitor(appExtensionPoint: .remoteProvider)
+            let state = monitor.state
+            var unavailable: [String: String] = [:]
+            for entry in entries {
+                let d = diagnostics(for: entry)
+                let count = state.identities.count { $0.bundleIdentifier == entry.identifier && $0.extensionPointIdentifier == d.point }
+                if count == 0 {
+                    // A fresh install may not have indexed the embedded extension yet.
+                    // Queue the same lookup capture uses so the next poll can see it.
+                    if !entry.isInstalled && indexLock.withLock({ indexedBundledDrivers.insert(entry.url).inserted }) {
+                        Task { _ = try? await identity(for: entry) }
+                    }
+                    unavailable[entry.identifier] = d.indexed(enabled: state.identities.count, disabled: state.disabledCount,
+                                                              unapproved: state.unapprovedCount, registration: registration,
+                                                              indexer: "current system registry", installed: entry.isInstalled).localizedDescription
+                } else if count > 1 {
+                    unavailable[entry.identifier] = d.failure("ExtensionKit has multiple enabled copies of this driver.").localizedDescription
+                }
+            }
+            return unavailable
+        } catch {
+            var unavailable: [String: String] = [:]
+            for entry in entries { unavailable[entry.identifier] = diagnostics(for: entry).observation(error).localizedDescription }
+            return unavailable
         }
     }
 
@@ -116,11 +155,16 @@ enum RemoteProviderHost {
             return matches.first
         }
         if let identity = try find() { return identity }
+        if entry.isInstalled {
+            let state = monitor.state
+            throw d.indexed(enabled: state.identities.count, disabled: state.disabledCount, unapproved: state.unapprovedCount,
+                            registration: registration, indexer: "installed model driver app", installed: true)
+        }
         let index = Process()
         index.executableURL = URL(fileURLWithPath: "/usr/bin/pluginkit")
         index.arguments = ["-a", entry.url.path]
         do { try index.run() }
-        catch { throw d.failure("Could not ask PlugInKit to index the bundled driver at \(entry.url.path).", cause: error) }
+        catch { throw d.failure("Could not ask PlugInKit to index the driver at \(entry.url.path).", cause: error) }
         defer { if index.isRunning { index.terminate() } }
         let deadline = ContinuousClock.now + .seconds(5)
         while ContinuousClock.now < deadline {
@@ -158,7 +202,7 @@ enum RemoteProviderHost {
     }
 
     static func failure(_ message: String) -> NSError {
-        NSError(domain: "RemoCon.ProviderHost", code: 1, userInfo: [NSLocalizedDescriptionKey: message])
+        NSError(domain: "CouchWhip.ProviderHost", code: 1, userInfo: [NSLocalizedDescriptionKey: message])
     }
 }
 

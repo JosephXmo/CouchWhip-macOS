@@ -25,19 +25,21 @@ sequenceDiagram
 
 ## 2. 建立扩展 target
 
-在 Xcode 中建立 **macOS Generic Extension**，选择无界面 ExtensionKit target。可对照工程里的 `RC003Remote`。例如将产品命名为 `GuideRemote.appex`，并选择唯一的扩展 bundle identifier。第三方项目可链接同版本的 `Core.xcframework`。在 CW 工程内可直接依赖 `Core` target 并链接 `Core.framework`。[参考 target](../RemoCon-macOS.xcodeproj/project.xcproj) · [Core SDK 导出步骤](development.md#交付包与独立型号驱动)
+在 Xcode 中建立 **macOS Generic Extension**，选择无界面 ExtensionKit target。可对照工程里的 `RC003Remote`。例如将产品命名为 `GuideRemote.appex`，并选择唯一的扩展 bundle identifier。第三方项目可链接同版本的 `Core.xcframework`。在 CW 工程内可直接依赖 `Core` target 并链接 `Core.framework`。[参考 target](../CouchWhip.xcodeproj/project.xcproj) · [Core SDK 导出步骤](development.md#交付包与独立型号驱动)
 
 | 配置位置 | 值或操作 |
 | --- | --- |
 | 产品类型 | `extensionkit-extension`，Swift 入口遵循 `AppExtension` |
 | 部署目标 | 与交付的 CW / Core 相容。本工程为 macOS 27.2 |
-| 扩展点 | `host: "xyz.arianet.RemoCon-macOS.Service", name: "remote-provider"`。第三方 target 使用自己的产品 ID。绑定中的 host 取自 CW 的 ServiceAgent |
+| 扩展点 | `host: "xyz.arianet.CouchWhip.Service", name: "remote-provider"`。第三方 target 使用自己的产品 ID。绑定中的 host 取自 CW 的 ServiceAgent |
 | Build Settings | `EX_ENABLE_EXTENSION_POINT_GENERATION = YES`、`GENERATE_INFOPLIST_FILE = YES`、`APPLICATION_EXTENSION_API_ONLY = YES`，启用 App Sandbox 和 Hardened Runtime |
 | Frameworks | 将 Core 设为 **Embed & Sign**，扩展的 Runpath Search Paths 包含 `@executable_path/../Frameworks` |
 | Copy Bundle Resources | 加入下节的 `Provider.plist`。它最终应位于扩展的 `Contents/Resources/` |
-| 签名 | 开发验收用 Apple Development 签名。分发者负责在 App 签名完成前嵌入扩展并验证全部嵌套签名 |
+| 签名 | 开发验收用 Apple Development 签名。检查扩展和它内嵌的 Core.framework 的签名 |
 
-宿主定义的扩展点采用 `.application` 作用域。ServiceAgent 直接枚举自己的 `Contents/Extensions/*.appex`。第三方开发者将独立构建的扩展交给 CW 打包者，打包者将它纳入宿主。主窗口的 **Load adapter…** 面向动作适配器，型号驱动走这里的 ExtensionKit 发现路径。[扩展点定义](../Service/ServiceAgent/RemoteProviderPoint.swift) · [清单加载器](../Core/ProviderCatalog.swift)
+型号驱动可以作为签名的 `.appex` 单独构建。通过 **File → Import Model Driver…** 选择该文件，主面板会检查扩展的标识、型号清单、目标 ExtensionKit 扩展点、代码签名和 App Sandbox 权限，并显示只读校验结果。也可以在 Finder 中选择 **打开方式 → 其他…** 并手动选 CouchWhip。实际运行要求 macOS 注册并启用扩展。
+
+如果扩展已装入签名 App，将该 App 放入 Applications，然后在 CouchWhip 里选择 **File → Import Model Driver…** 并选中它。CouchWhip 校验 App 和扩展的签名及扩展清单，将副本保存到共享容器供型号匹配使用。macOS 从已注册的原始 App 启动扩展，ServiceAgent 会检查运行进程是否与导入包的签名代码一致。保留原始 App。系统要求批准时，在 **系统设置 → 通用 → 登录项与扩展** 启用驱动，设备列表随后更新。[扩展点定义](../Service/ServiceAgent/RemoteProviderPoint.swift) · [驱动导入](../Core/ModelDriverStore.swift)
 
 ## 3. 写型号清单
 
@@ -61,7 +63,7 @@ sequenceDiagram
 
 VID 和 PID 都是无符号 16 位整数。宿主先检查清单版本，再按 `role` 和整个 `device` 值做相等比较，同一组属性必须唯一命中。两只同型号设备可以命中同一个驱动，驱动为每个新连接创建独立解码器。型号匹配使用的 VID/PID/transport 描述硬件类型。IOHID 的 PhysicalDeviceUniqueID 或当前 registry ID 标识实物实例，新的接管会话另分配 generation。驱动复用同一种解码规则，各连接独立保存按键与音频状态。`legacyReplayArgument` 可省略，新驱动直接使用 `--decode-hid` 进行回放。RC003 的实测匹配项为十进制 `10007` / `12984` 和 `Bluetooth Low Energy`。[清单结构](../Core/ProviderManifest.swift) · [RC003 清单](../RC003Remote/Provider.plist)
 
-**增加实机型号需要对齐两处。** 清单匹配控制“已取得的报告交给谁”，系统 helper 的设备准入控制“哪些设备可以被独占和读取”。源码中的 RC003 采集匹配有明确的 VID、PID 和 transport。接入另一种硬件时，随驱动交付已验证的采集匹配或相应传输入口。下节的合成 fixture 可以先在没有实物和系统独占权限的条件下验证解码。[设备采集实现](../Service/ServiceDaemon/Capture/ServiceDaemon.swift)
+**增加实机型号需要同时验证清单与传输。** 清单的 VID、PID 和 transport 应与设备的 HID 注册表属性完全一致。以真实设备接管确认 helper 可以取得 HID 报告，并核对格式和按键事件。以独立的 GATT 接口传送语音的型号还需要 Agent 支持该设备的服务协议。下节的合成 fixture 可以先在没有实物和系统独占权限的条件下验证解码。[设备采集实现](../Service/ServiceDaemon/Capture/ServiceDaemon.swift)
 
 ## 4. 实现一个可以运行的按键驱动
 
@@ -76,7 +78,7 @@ import Foundation
 struct GuideRemote: AppExtension {
     @AppExtensionPoint.Bind
     var extensionPoint: AppExtensionPoint {
-        AppExtensionPoint.Identifier(host: "xyz.arianet.RemoCon-macOS.Service",
+        AppExtensionPoint.Identifier(host: "xyz.arianet.CouchWhip.Service",
                                      name: "remote-provider")
     }
 
@@ -136,20 +138,20 @@ private final class GuideDecoder: NSObject, HIDRemoteDecoderProtocol {
 
 每次调用都应恰好回复一次，空事件也要回复。宿主为 `describe` 和每个解码调用分别设置 5 秒期限。Core 的 `Codable` 枚举、按钮名称和 PCM 数值表示是双方共同的编码约定，直接使用对应版本的 Core 即可。运行时批量 HID 包的拆分由宿主完成，每个扩展调用只包含一条报告。[协议签名](../Core/HIDRemoteDecoderProtocol.swift) · [事件模型](../Core/RemoteProvider.swift) · [HID 批次格式](../Service/ServiceDaemon/IPC/HIDReportBatch.swift)
 
-## 5. 嵌入、签名并进行第一次回放
+## 5. 构建签名集成测试包并进行第一次回放
 
-1. 给 `ServiceAgent` 增加对新扩展 target 的依赖。外部工程交付预构建产物时，在宿主工程引用交付的 `.appex`。
-2. 在 **ServiceAgent target** 添加 Copy Files 阶段，目标路径与现有 `Embed RC003` 一致，为 `$(CONTENTS_FOLDER_PATH)/Extensions`。加入 `GuideRemote.appex` 并启用 Code Sign On Copy。主 App 原有阶段会将整个 ServiceAgent.app 嵌入 `Contents/Helpers`。
+1. 在临时集成测试工程中，给 `ServiceAgent` 增加对新扩展 target 的依赖。外部工程交付预构建产物时，在集成测试工程引用交付的 `.appex`。
+2. 在集成测试工程的 **ServiceAgent target** 添加 Copy Files 阶段，目标路径为 `$(CONTENTS_FOLDER_PATH)/Extensions`。加入 `GuideRemote.appex` 并启用 Code Sign On Copy。主 App 原有阶段会将整个 ServiceAgent.app 嵌入 `Contents/Helpers`。
 3. 用当前项目的 Xcode 与签名身份构建。下面的检查以示例扩展已加入宿主为前提，在 CW 仓库根目录执行。
 
 ```sh
 export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
 cw_build=$(mktemp -d)
-xcodebuild -project RemoCon-macOS.xcodeproj -scheme RemoCon-macOS \
+xcodebuild -project CouchWhip.xcodeproj -scheme CouchWhip \
   -configuration Release -destination 'generic/platform=macOS' \
   -derivedDataPath "$cw_build" build
 
-cw_app="$cw_build/Build/Products/Release/RemoCon-macOS.app"
+cw_app="$cw_build/Build/Products/Release/CouchWhip.app"
 host="$cw_app/Contents/Helpers/ServiceAgent.app"
 driver="$host/Contents/Extensions/GuideRemote.appex"
 agent="$host/Contents/MacOS/ServiceAgent"
@@ -161,7 +163,7 @@ test -e "$driver/Contents/Frameworks/Core.framework/Core"
 codesign --verify --deep --strict "$cw_app"
 ```
 
-扩展点检查应输出 `xyz.arianet.RemoCon-macOS.Service.remote-provider`。用以下六行 JSONL 驱动真实宿主和扩展。第 4 行是无关的报告。第 6 行在选择键仍按下时结束输入。
+扩展点检查应输出 `xyz.arianet.CouchWhip.Service.remote-provider`。用以下六行 JSONL 驱动真实宿主和扩展。第 4 行是无关的报告。第 6 行在选择键仍按下时结束输入。
 
 ```sh
 "$agent" --decode-hid <<'JSONL'
@@ -205,7 +207,7 @@ select up
 
 PCM 合约是 **16,000 Hz、单声道、有符号 Int16**。一个样本表示一个采样时刻，编码成 JSON 交付时为 Swift 数值数组。Agent 回放命令导出的是小端裸 PCM。每个驱动连接只交付本设备的样本。Agent 用设备会话关联样本。CW - Mixed Voice 汇集所有连接的来源，CW - Selected Voice 取主窗口所选主要控制设备的流。切换主要设备由 Agent 改变路由。HAL 负责发布音频设备及音量。每台遥控器应各自维护按住集合、半帧、codec 状态和流起止。设备 A 的断连只结束 A 的状态。[Agent 路由](../Service/ServiceAgent/VoiceRouting.swift) · [虚拟麦克风](virtual-microphone.md) · [语音实测](sayall-audio.md)
 
-用样本回归时，先让参照解码器或独立录音确认内容，记录样本总数，再经过真实 XPC 逐样本比较。已有 RC003 样本为 60,240 与 58,560 个样本，包含两次不同起始时序。脚本还会改变分片方式、制造半帧、显式报告缺包和断连。协议缺少已验证序号时，静默丢失一个完整通知通常无法仅从余下载荷定位。以下命令针对随当前 CW 构建的 RC003Remote。
+用样本回归时，先让参照解码器或独立录音确认内容，记录样本总数，再经过真实 XPC 逐样本比较。已有 RC003 样本为 60,240 与 58,560 个样本，包含两次不同起始时序。脚本还会改变分片方式、制造半帧、显式报告缺包和断连。协议缺少已验证序号时，静默丢失一个完整通知通常无法仅从余下载荷定位。按上一节的方式将 `RC003Remote.appex` 嵌入签名集成测试包后，运行以下命令。
 
 ```sh
 python3 Tools/test-rc003.py "$cw_app"

@@ -7,8 +7,8 @@ import Core
 /// Output-only graph explicitly bound to the HAL loopback device.
 final class MicrophoneOutput: VoiceAudioOutput {
     enum Feed: String {
-        case mixed = "xyz.arianet.RemoCon.AgentFeed"
-        case selected = "xyz.arianet.RemoCon.SelectedVoice.AgentFeed"
+        case mixed = "xyz.arianet.CouchWhip.AgentFeed"
+        case selected = "xyz.arianet.CouchWhip.SelectedVoice.AgentFeed"
     }
     private let feed: Feed
     private let engine = AVAudioEngine()

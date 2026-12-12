@@ -5,12 +5,12 @@
     <key>CFBundleIdentifier</key>
     <string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
     <key>CWAdapterSocketGroup</key>
-    <string>$(DEVELOPMENT_TEAM).xyz.arianet.remocon</string>
+    <string>$(DEVELOPMENT_TEAM).xyz.arianet.couchwhip</string>
     <key>LSBackgroundOnly</key>
     <true/>
     <key>CFBundleName</key>
     <string>$(PRODUCT_NAME)</string>
     <key>NSBluetoothAlwaysUsageDescription</key>
-    <string>RemoCon uses Bluetooth to communicate with your remote control.</string>
+    <string>CouchWhip uses Bluetooth to communicate with your remote control.</string>
 </dict>
 </plist>

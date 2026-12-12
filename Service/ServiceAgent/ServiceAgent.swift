@@ -1,7 +1,7 @@
 import Foundation
 import Core
 
-final class ServiceAgent: NSObject, RemoConAgentProtocol {
+final class ServiceAgent: NSObject, CouchWhipAgentProtocol {
     private let routing = VoiceRouting()
     private let capture: ExclusiveCapture
 
@@ -60,6 +60,29 @@ final class ServiceAgent: NSObject, RemoConAgentProtocol {
 
     func stopExclusive(reply: @escaping () -> Void) {
         Task { await capture.stop(); reply() }
+    }
+
+    func connectedRemotes(reply: @escaping (Data?, String?) -> Void) {
+        Task {
+            do { reply(try JSONEncoder().encode(await capture.connectedRemotes()), nil) }
+            catch { reply(nil, error.localizedDescription) }
+        }
+    }
+
+    func captureRemote(registryID: UInt64, reply: @escaping (String?) -> Void) {
+        Task {
+            do {
+                try await capture.capture(registryID: registryID)
+                reply(nil)
+            } catch { reply(error.localizedDescription) }
+        }
+    }
+
+    func releaseRemote(registryID: UInt64, reply: @escaping (String?) -> Void) {
+        Task {
+            await capture.release(registryID: registryID)
+            reply(nil)
+        }
     }
 
     func status(reply: @escaping (Int, Int32) -> Void) {
