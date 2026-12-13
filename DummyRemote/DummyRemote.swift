@@ -1,26 +1,8 @@
-import ExtensionFoundation
 import Foundation
 import Core
 
-@main
-struct DummyRemote: AppExtension {
-    @AppExtensionPoint.Bind
-    var extensionPoint: AppExtensionPoint {
-        AppExtensionPoint.Identifier(host: "xyz.arianet.CouchWhip.Service", name: "remote-provider")
-    }
-
-    var configuration: some AppExtensionConfiguration {
-        ConnectionHandler { (connection: NSXPCConnection) in
-            // ExtensionFoundation admits the bundled provider through the host-scoped point.
-            connection.exportedInterface = NSXPCInterface(with: RemoteProviderProtocol.self)
-            connection.exportedObject = DummyProvider()
-            connection.resume()
-            return true
-        }
-    }
-}
-
-private final class DummyProvider: NSObject, RemoteProviderProtocol {
+@objc(DummyRemoteDriver)
+final class DummyRemoteDriver: NSObject, RemoteProviderProtocol {
     private let descriptor = ProviderDescriptor(
             model: "Dummy Remote", buttons: Set(DummyReplayCheck.buttons),
             capabilities: [.buttons, .microphone, .touchpad, .imu, .infraredReceive]
@@ -37,7 +19,7 @@ private final class DummyProvider: NSObject, RemoteProviderProtocol {
         reply(ProviderContract.version, (try? JSONEncoder().encode(descriptor)) ?? Data())
     }
 
-    // NSXPCConnection delivers requests to this per-connection object serially.
+    // The host calls this object serially for one session.
     private var activeSession: String?
     private var cursor = 0
     private let fixture = makeFixture()

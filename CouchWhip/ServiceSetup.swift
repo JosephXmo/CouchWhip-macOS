@@ -83,18 +83,20 @@ final class ServiceSetup: ObservableObject {
         guard !working else { return }
         let picker = NSOpenPanel()
         picker.title = "Import Model Driver"
-        picker.prompt = "Open"
-        picker.allowedContentTypes = [.application]
-        if let extensionType = UTType("com.apple.application-and-system-extension") {
-            picker.allowedContentTypes.append(extensionType)
-        }
+        picker.prompt = "Import"
+        picker.allowedContentTypes = [.bundle]
         picker.treatsFilePackagesAsDirectories = false
-        picker.message = "Select a signed app to import its model driver. A standalone .appex can only be validated."
+        picker.message = "Select a signed model driver bundle."
         guard picker.runModal() == .OK, let url = picker.url else { return }
-        if url.pathExtension.lowercased() == "appex" {
-            inspectModelDriver(at: url)
-            return
-        }
+        importModelDriver(at: url)
+    }
+
+    func inspectModelDriver(at url: URL) {
+        importModelDriver(at: url)
+    }
+
+    private func importModelDriver(at url: URL) {
+        guard !working else { return }
         working = true
         message = "Importing model driver…"
         Task {
@@ -104,21 +106,8 @@ final class ServiceSetup: ObservableObject {
                     try ModelDriverStore.install(from: url).identifier
                 }.value
                 driverRevision += 1
-                message = "Imported \(identifier). macOS may require enabling it in Login Items & Extensions."
-            } catch { message = error.localizedDescription }
-        }
-    }
-
-    func inspectModelDriver(at url: URL) {
-        Task {
-            do {
-                message = try await Task.detached(priority: .userInitiated) {
-                    let entry = try ModelDriverStore.inspectExtension(at: url)
-                    return "\(entry.identifier) passed validation. To import this driver, select the signed app that contains it."
-                }.value
-            } catch {
-                message = "\(url.lastPathComponent) · \(error.localizedDescription)"
-            }
+                message = "Imported \(identifier)."
+            } catch { message = "\(url.lastPathComponent) · \(error.localizedDescription)" }
         }
     }
 

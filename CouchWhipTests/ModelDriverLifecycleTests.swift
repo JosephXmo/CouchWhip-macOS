@@ -1,0 +1,89 @@
+import Core
+import Foundation
+import XCTest
+
+final class ModelDriverLifecycleTests: XCTestCase {
+    private func agentBundle() throws -> Bundle {
+        let url = Bundle.main.bundleURL.appendingPathComponent("Contents/Helpers/ServiceAgent.app")
+        return try XCTUnwrap(Bundle(url: url), "ServiceAgent is missing from \(url.path)")
+    }
+
+    func testDiscoverLoadUseUnloadAndReloadDrivers() throws {
+        let host = try agentBundle()
+        let catalog = try ProviderCatalog(host: host)
+        let device = HIDDeviceIdentity(vendorID: 10007, productID: 12984, transport: "Bluetooth Low Energy")
+        let decoder = try catalog.select(.hidDecoder, device: device)
+        let fixture = try catalog.select(.voiceFixture)
+        XCTAssertEqual(decoder.identifier, "xyz.arianet.CouchWhip.Service.RC003Remote")
+        XCTAssertEqual(fixture.identifier, "xyz.arianet.CouchWhip.Service.DummyRemote")
+
+        try useHID(decoder)
+        XCTAssertEqual(ModelDriverRuntime.activeLoads(of: decoder), 0)
+        try useHID(decoder)
+
+        try useFixture(fixture)
+        XCTAssertEqual(ModelDriverRuntime.activeLoads(of: fixture), 0)
+
+        let first = try ModelDriverRuntime.load(decoder)
+        let second = try ModelDriverRuntime.load(decoder)
+        XCTAssertEqual(ModelDriverRuntime.activeLoads(of: decoder), 2)
+        XCTAssertFalse(ModelDriverRuntime.unload(decoder))
+        XCTAssertEqual(ModelDriverRuntime.activeLoads(of: decoder), 1)
+        var version = 0
+        (first as? HIDRemoteDecoderProtocol)?.describe { version = $0; _ = $1 }
+        XCTAssertEqual(version, 1)
+        _ = second
+        XCTAssertEqual(ModelDriverRuntime.activeLoads(of: decoder), 1)
+        _ = ModelDriverRuntime.unload(decoder)
+        XCTAssertEqual(ModelDriverRuntime.activeLoads(of: decoder), 0)
+    }
+
+    private func useHID(_ entry: ProviderCatalog.Entry) throws {
+        var driver: NSObject? = try ModelDriverRuntime.load(entry)
+        XCTAssertEqual(ModelDriverRuntime.activeLoads(of: entry), 1)
+        let decoder = try XCTUnwrap(driver as? HIDRemoteDecoderProtocol)
+        var version = 0
+        var data = Data()
+        decoder.describe { version = $0; data = $1 }
+        XCTAssertEqual(version, 1)
+        let descriptor = try JSONDecoder().decode(ProviderDescriptor.self, from: data)
+        XCTAssertEqual(descriptor.model, "RC003")
+        var payload: Data?
+        var failure: String?
+        decoder.decode(reportID: 1, bytes: Data([0x01, 0x28, 0x00, 0x00, 0x00, 0x00, 0x00])) { bytes, error in
+            payload = bytes
+            failure = error
+        }
+        XCTAssertNil(failure)
+        let events = try JSONDecoder().decode([RemoteInput].self, from: try XCTUnwrap(payload))
+        XCTAssertEqual(events, [.button(.select, pressed: true)])
+        driver = nil
+        _ = ModelDriverRuntime.unload(entry)
+    }
+
+    private func useFixture(_ entry: ProviderCatalog.Entry) throws {
+        var driver: NSObject? = try ModelDriverRuntime.load(entry)
+        let fixture = try XCTUnwrap(driver as? RemoteProviderProtocol)
+        var version = 0
+        var data = Data()
+        fixture.describe { version = $0; data = $1 }
+        XCTAssertEqual(version, ProviderContract.version)
+        let descriptor = try JSONDecoder().decode(ProviderDescriptor.self, from: data)
+        XCTAssertEqual(descriptor.model, "Dummy Remote")
+        let session = UUID().uuidString
+        var payload: Data?
+        var failure: String?
+        fixture.readInput(session: session) { bytes, error in
+            payload = bytes
+            failure = error
+        }
+        XCTAssertNil(failure)
+        let batch = try JSONDecoder().decode(RemoteInputBatch.self, from: try XCTUnwrap(payload))
+        XCTAssertEqual(batch.session, session)
+        XCTAssertEqual(batch.processID, getpid())
+        XCTAssertFalse(batch.events.isEmpty)
+        driver = nil
+        _ = ModelDriverRuntime.unload(entry)
+    }
+
+}

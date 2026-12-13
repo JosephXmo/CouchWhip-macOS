@@ -12,7 +12,7 @@ public struct HIDDeviceIdentity: Codable, Equatable, Sendable {
     }
 }
 
-/// Each bundled extension supplies a Provider.plist. Matching needs no running extension process.
+/// Each model-driver bundle supplies a Provider.plist. Matching needs no loaded driver image.
 public struct ProviderManifest: Decodable {
     public enum Role: String, Decodable { case hidDecoder, voiceFixture }
     public let version: Int

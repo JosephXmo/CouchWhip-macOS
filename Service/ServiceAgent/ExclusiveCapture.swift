@@ -72,11 +72,9 @@ private actor DeviceCapture {
             connection = link
             defer { link.invalidate(); connection = nil }
 
-            // Only seize once ExtensionKit has opened the matched driver and its
-            // XPC handshake has confirmed that it can decode this HID device.
-            try await RemoteProviderHost.withDecoder(for: model, catalog: catalog, onDecoderLost: {
-                link.invalidate()
-            }) { driver, descriptor, decode in
+            // Only seize once the matched driver bundle is loaded and its handshake
+            // has confirmed that it can decode this HID device.
+            try await RemoteProviderHost.withDecoder(for: model, catalog: catalog) { driver, descriptor, decode in
                 try Task.checkCancellation()
                 let info = try await acquire(using: link)
                 try Task.checkCancellation()

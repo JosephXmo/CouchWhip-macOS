@@ -34,6 +34,38 @@ if arguments.count == 1, let argument = arguments.first, argument.hasPrefix("--d
     }
     dispatchMain()
 }
+if arguments.first == "--load-bundle", arguments.count == 2 {
+    let url = URL(fileURLWithPath: arguments[1])
+    do {
+        let entry = try ProviderCatalog.Entry(url: url, isInstalled: false)
+        var driver: NSObject? = try ModelDriverRuntime.load(entry)
+        let identifier = entry.identifier
+        let role = entry.manifest.role.rawValue
+        if let decoder = driver as? HIDRemoteDecoderProtocol {
+            var version = 0
+            decoder.describe { version = $0; _ = $1 }
+            guard version == 1 else { throw ModelDriverRuntime.loadingError("HID decoder handshake returned version \(version).") }
+        } else if let fixture = driver as? RemoteProviderProtocol {
+            var version = 0
+            fixture.describe { version = $0; _ = $1 }
+            guard version == ProviderContract.version else { throw ModelDriverRuntime.loadingError("Voice fixture handshake returned version \(version).") }
+        } else {
+            throw ModelDriverRuntime.loadingError("The bundle principal class does not implement a model driver.")
+        }
+        driver = nil
+        let unmapped = ModelDriverRuntime.unload(entry)
+        var reloaded: NSObject? = try ModelDriverRuntime.load(entry)
+        reloaded = nil
+        _ = ModelDriverRuntime.unload(entry)
+        let line = "loaded \(identifier) role \(role) unmapped=\(unmapped) active=\(ModelDriverRuntime.activeLoads(of: entry))\n"
+        try FileHandle.standardOutput.write(contentsOf: Data(line.utf8))
+        exit(EXIT_SUCCESS)
+    } catch {
+        let message = "Agent \(getpid()) • \(error.localizedDescription)\n"
+        try? FileHandle.standardError.write(contentsOf: Data(message.utf8))
+        exit(EXIT_FAILURE)
+    }
+}
 if arguments.first == "--test-dummy-remote" {
     let options = Set(arguments.dropFirst())
     guard options.isSubset(of: ["--wav"]) else { exit(EX_USAGE) }

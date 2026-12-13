@@ -6,7 +6,7 @@ import XCTest
 
 /// Opt in with TEST_RUNNER_CW_TEST_REGISTERED_AGENT=1 when invoking xcodebuild test.
 final class RegisteredProviderTests: XCTestCase {
-    func testDeliveryContainsServicesCoreAndAudioDriver() throws {
+    func testDeliveryContainsServicesCoreAudioAndBundledProviders() throws {
         let app = Bundle.main.bundleURL
         let core = try XCTUnwrap(Bundle(url: app.appendingPathComponent("Contents/Frameworks/Core.framework")))
         XCTAssertNotNil(core.executableURL)
@@ -24,8 +24,25 @@ final class RegisteredProviderTests: XCTestCase {
                 let host = try XCTUnwrap(Bundle(url: executable.deletingLastPathComponent()
                     .deletingLastPathComponent().deletingLastPathComponent()))
                 let extensions = host.bundleURL.appendingPathComponent("Contents/Extensions")
-                XCTAssertTrue(FileManager.default.fileExists(atPath: extensions.appendingPathComponent("ServiceAgent.appexpt").path))
-                XCTAssertFalse(FileManager.default.fileExists(atPath: extensions.appendingPathComponent("RC003Remote.appex").path))
+                XCTAssertFalse(FileManager.default.fileExists(atPath: extensions.appendingPathComponent("ServiceAgent.appexpt").path))
+                let rc003Bundle = extensions.appendingPathComponent("RC003Remote.bundle")
+                let dummyBundle = extensions.appendingPathComponent("DummyRemote.bundle")
+                XCTAssertEqual(Bundle(url: rc003Bundle)?.object(forInfoDictionaryKey: "NSPrincipalClass") as? String, "RC003RemoteDriver")
+                XCTAssertEqual(Bundle(url: dummyBundle)?.object(forInfoDictionaryKey: "NSPrincipalClass") as? String, "DummyRemoteDriver")
+                let catalog = try ProviderCatalog(host: host)
+                let rc003 = HIDDeviceIdentity(vendorID: 10007, productID: 12984, transport: "Bluetooth Low Energy")
+                let decoder = try catalog.select(.hidDecoder, device: rc003)
+                let fixture = try catalog.select(.voiceFixture)
+                XCTAssertEqual(decoder.identifier, "xyz.arianet.CouchWhip.Service.RC003Remote")
+                XCTAssertEqual(fixture.identifier, "xyz.arianet.CouchWhip.Service.DummyRemote")
+                XCTAssertFalse(decoder.isInstalled)
+                XCTAssertFalse(fixture.isInstalled)
+                XCTAssertThrowsError(try ModelDriverStore.install(from: app)) {
+                    XCTAssertTrue($0.localizedDescription.contains(".bundle"), $0.localizedDescription)
+                }
+                XCTAssertThrowsError(try ModelDriverStore.install(from: rc003Bundle)) {
+                    XCTAssertTrue($0.localizedDescription.contains("already claims"), $0.localizedDescription)
+                }
             }
         }
     }

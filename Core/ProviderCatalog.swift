@@ -8,7 +8,7 @@ public struct ProviderCatalog {
         public let manifest: ProviderManifest
         public let isInstalled: Bool
 
-        init(url: URL, isInstalled: Bool) throws {
+        public init(url: URL, isInstalled: Bool) throws {
             guard let bundle = Bundle(url: url), let identifier = bundle.bundleIdentifier,
                   let file = bundle.url(forResource: "Provider", withExtension: "plist") else {
                 throw ProviderCatalog.error("Missing bundle identifier or Provider.plist.")
@@ -51,7 +51,8 @@ public struct ProviderCatalog {
 
     public init(host: Bundle = .main) throws {
         let bundled = host.bundleURL.appendingPathComponent("Contents/Extensions")
-        let installed = host.bundleIdentifier == ModelDriverStore.hostIdentifier ? try? ModelDriverStore.directory() : nil
+        let installed = host.bundleIdentifier == ModelDriverStore.hostIdentifier
+            ? try? ModelDriverStore.directory() : nil
         directories = [bundled] + (installed.map { [$0] } ?? [])
         var accepted: [Entry] = []
         var invalid: [String] = []
@@ -64,16 +65,13 @@ public struct ProviderCatalog {
             }
         }
         add(try Self.driverURLs(in: bundled), isInstalled: false)
-        if let installed {
-            let carriers = try Self.children(of: installed).filter { $0.pathExtension == "app" }
-            for carrier in carriers { add(try ModelDriverStore.driverURLs(in: carrier), isInstalled: true) }
-        }
+        if let installed { add(try Self.driverURLs(in: installed), isInstalled: true) }
         entries = accepted
         invalidCandidates = invalid
     }
 
     static func driverURLs(in directory: URL) throws -> [URL] {
-        try children(of: directory).filter { $0.pathExtension == "appex" }
+        try children(of: directory).filter { $0.pathExtension == "bundle" }
     }
 
     private static func children(of directory: URL) throws -> [URL] {

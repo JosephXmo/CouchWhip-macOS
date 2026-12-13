@@ -16,7 +16,7 @@
             <BuildableReference
                BuildableIdentifier = "primary"
                BlueprintIdentifier = "FA88DB48945A4A1CB9F23B7E"
-               BuildableName = "DummyRemote.appex"
+               BuildableName = "DummyRemote.bundle"
                ReferencedContainer = "container:CouchWhip.xcodeproj">
             </BuildableReference>
          </BuildActionEntry>

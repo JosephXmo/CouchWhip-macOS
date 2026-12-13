@@ -13,8 +13,8 @@ final class ProviderCatalogTests: XCTestCase {
         try write(["CFBundleIdentifier": "test.host", "CFBundlePackageType": "APPL"],
                   host.appendingPathComponent("Contents/Info.plist"))
         func add(_ name: String, _ product: Int) throws {
-            let contents = host.appendingPathComponent("Contents/Extensions/\(name).appex/Contents")
-            try write(["CFBundleIdentifier": "test.\(name)", "CFBundlePackageType": "XPC!"],
+            let contents = host.appendingPathComponent("Contents/Extensions/\(name).bundle/Contents")
+            try write(["CFBundleIdentifier": "test.\(name)", "CFBundlePackageType": "BNDL", "NSPrincipalClass": name],
                       contents.appendingPathComponent("Info.plist"))
             try write(["version": 1, "role": "hidDecoder",
                        "device": ["vendorID": 42, "productID": product, "transport": "test bus"]],
@@ -27,7 +27,7 @@ final class ProviderCatalogTests: XCTestCase {
             XCTAssertTrue($0.localizedDescription.contains("Contents/Extensions"))
         }
         try add("Broken", 19)
-        let broken = host.appendingPathComponent("Contents/Extensions/Broken.appex/Contents/Resources/Provider.plist")
+        let broken = host.appendingPathComponent("Contents/Extensions/Broken.bundle/Contents/Resources/Provider.plist")
         try write(["version": 1], broken)
         XCTAssertThrowsError(try ProviderCatalog(host: bundle).select(.hidDecoder, device: device)) {
             XCTAssertTrue($0.localizedDescription.contains("test.Broken (invalid Provider.plist"))
@@ -45,27 +45,17 @@ final class ProviderCatalogTests: XCTestCase {
         }
     }
 
-    func testObservationRetainsUnderlyingStageAndPointEvidence() throws {
+    func testLoadFailureRetainsUnderlyingCause() throws {
         let host = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID()).app")
         defer { try? FileManager.default.removeItem(at: host) }
-        let ext = host.appendingPathComponent("Contents/Extensions")
-        try FileManager.default.createDirectory(at: ext, withIntermediateDirectories: true)
-        let point = "test.host.remote-provider"
-        let diag = ProviderDiagnostics(host: host, point: point, provider: "test.host.rc003")
-        let denied = NSError(domain: "test.extensionkit", code: 16, userInfo: [
-            NSLocalizedDescriptionKey: "Host is not entitled observe"
+        let driver = host.appendingPathComponent("Contents/Extensions/RC003.bundle")
+        let denied = NSError(domain: "test.bundle", code: 16, userInfo: [
+            NSLocalizedDescriptionKey: "The bundle executable is missing"
         ])
         let wrapped = NSError(domain: "test.wrapper", code: 5, userInfo: [NSUnderlyingErrorKey: denied])
-        let missing = diag.observation(wrapped).localizedDescription
-        for fragment in ["denied this host", "no readable .appexpt", host.path, point, "test.host.rc003",
-                         "test.wrapper (5)", "test.extensionkit (16)"] { XCTAssertTrue(missing.contains(fragment), missing) }
-        let definition: [String: Any] = ["EXVersion": 2, point: ["EXExtensionPointName": "remote-provider"]]
-        try PropertyListSerialization.data(fromPropertyList: definition, format: .xml, options: 0)
-            .write(to: ext.appendingPathComponent("ServiceAgent.appexpt"))
-        XCTAssertTrue(diag.observation(denied).localizedDescription.contains("host declares this point"))
-        let unregistered = diag.observation(NSError(domain: NSOSStatusErrorDomain, code: -10814))
-        XCTAssertFalse(unregistered.localizedDescription.contains("denied this host"))
-        let indexed = diag.indexed(enabled: 0, disabled: 1, unapproved: 2, registration: 0, indexer: "exit 0")
-        XCTAssertTrue(indexed.localizedDescription.contains("1 disabled, 2 awaiting approval"))
+        let diag = ProviderDiagnostics(host: host, driver: driver, provider: "test.host.rc003")
+        let missing = diag.failure("Could not load the model driver bundle.", cause: wrapped).localizedDescription
+        for fragment in ["Could not load the model driver bundle", host.path, driver.path, "test.host.rc003",
+                         "test.wrapper (5)", "test.bundle (16)"] { XCTAssertTrue(missing.contains(fragment), missing) }
     }
 }

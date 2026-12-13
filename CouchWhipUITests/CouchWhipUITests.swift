@@ -43,8 +43,14 @@ final class CouchWhipUITests: XCTestCase {
         let file = app.menuBars.menuBarItems["File"]
         XCTAssertTrue(file.exists)
         file.click()
-        XCTAssertTrue(file.menuItems["Import Model Driver…"].exists)
+        let importDriver = file.menuItems["Import Model Driver…"]
+        XCTAssertTrue(importDriver.exists)
+        XCTAssertTrue(importDriver.isEnabled)
         XCTAssertTrue(file.menuItems["Launch Action Adapter…"].exists)
+        importDriver.click()
+        let panel = XCUIApplication().dialogs["Import Model Driver"]
+        XCTAssertTrue(panel.waitForExistence(timeout: 5))
+        panel.buttons["Cancel"].click()
     }
 
     @MainActor

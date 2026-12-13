@@ -17,7 +17,7 @@
             <BuildableReference
                BuildableIdentifier = "primary"
                BlueprintIdentifier = "25C8A57A48DB43298B39A606"
-               BuildableName = "RC003Remote.appex"
+               BuildableName = "RC003Remote.bundle"
                ReferencedContainer = "container:CouchWhip.xcodeproj">
             </BuildableReference>
          </BuildActionEntry>

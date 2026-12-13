@@ -1,4 +1,3 @@
-import ExtensionFoundation
 import Foundation
 import Core
 
@@ -69,49 +68,52 @@ extension RemoteProviderHost {
 
     typealias DecodeReport = (DecoderPacket) async throws -> [RemoteInput]
 
-    static func withDecoder(for device: HIDDeviceIdentity, catalog: ProviderCatalog, onDecoderLost: @escaping () -> Void = {},
+    static func withDecoder(for device: HIDDeviceIdentity, catalog: ProviderCatalog,
                             _ body: (String, ProviderDescriptor, @escaping DecodeReport) async throws -> Void) async throws {
         let entry = try catalog.select(.hidDecoder, device: device)
-        let (_, process, connection) = try await launch(entry)
-        defer { process.invalidate() }
-        defer { connection.invalidate() }
-        connection.remoteObjectInterface = NSXPCInterface(with: HIDRemoteDecoderProtocol.self)
-        connection.interruptionHandler = onDecoderLost
-        connection.invalidationHandler = onDecoderLost
-        connection.resume()
-        let (version, metadata): (Int, Data)
+        var driver: NSObject? = try ModelDriverRuntime.load(entry)
+        var caught: Error?
         do {
-            (version, metadata) = try await request(connection, by: .now() + 5) {
-                (provider: HIDRemoteDecoderProtocol, receive) in
-                provider.describe { receive(.success(($0, $1))) }
+            guard let provider = driver as? HIDRemoteDecoderProtocol else {
+                throw diagnostics(for: entry).failure("The model driver principal class does not implement HID decoding.")
             }
-        } catch { throw diagnostics(for: entry).failure("The driver did not complete its XPC handshake.", cause: error) }
-        let descriptor = try JSONDecoder().decode(ProviderDescriptor.self, from: metadata)
-        guard version == 1, descriptor.capabilities.contains(.buttons) else {
-            throw failure("Incompatible HID decoder.")
-        }
-
-        func exchange(_ packet: DecoderPacket) async throws -> [RemoteInput] {
-            let data: Data = try await request(connection, by: .now() + 5) {
-                (provider: HIDRemoteDecoderProtocol, receive) in
-                let reply: (Data?, String?) -> Void = { result, error in
-                    if let result, error == nil { receive(.success(result)) }
-                    else { receive(.failure(failure(error ?? "Missing HID decoder reply."))) }
+            let version: Int
+            let metadata: Data
+            do {
+                (version, metadata) = try await invoke(provider, by: .now() + 5) { decoder, receive in
+                    decoder.describe { receive(.success(($0, $1))) }
                 }
-                switch packet {
-                case let .hid(id, bytes): provider.decode(reportID: id, bytes: bytes, reply: reply)
-                case let .gatt(uuid, bytes, gap):
-                    guard let decode = provider.decodeGATT else {
-                        receive(.failure(failure("Provider does not implement GATT decoding.")))
-                        return
+            } catch { throw diagnostics(for: entry).failure("The driver did not complete its handshake.", cause: error) }
+            let descriptor = try JSONDecoder().decode(ProviderDescriptor.self, from: metadata)
+            guard version == 1, descriptor.capabilities.contains(.buttons) else {
+                throw self.failure("Incompatible HID decoder.")
+            }
+            func exchange(_ packet: DecoderPacket) async throws -> [RemoteInput] {
+                let data: Data = try await invoke(provider, by: .now() + 5) { decoder, receive in
+                    let reply: (Data?, String?) -> Void = { result, error in
+                        if let result, error == nil { receive(.success(result)) }
+                        else { receive(.failure(self.failure(error ?? "Missing HID decoder reply."))) }
                     }
-                    decode(uuid, bytes, gap, reply)
-                case .end: provider.endInput(reply: reply)
+                    switch packet {
+                    case let .hid(id, bytes): decoder.decode(reportID: id, bytes: bytes, reply: reply)
+                    case let .gatt(uuid, bytes, gap):
+                        guard let decode = decoder.decodeGATT else {
+                            receive(.failure(self.failure("Provider does not implement GATT decoding.")))
+                            return
+                        }
+                        decode(uuid, bytes, gap, reply)
+                    case .end: decoder.endInput(reply: reply)
+                    }
                 }
+                return try JSONDecoder().decode([RemoteInput].self, from: data)
             }
-            return try JSONDecoder().decode([RemoteInput].self, from: data)
+            try await body(entry.identifier, descriptor, exchange)
+        } catch {
+            caught = error
         }
-        try await body(entry.identifier, descriptor, exchange)
+        driver = nil
+        _ = ModelDriverRuntime.unload(entry)
+        if let caught { throw caught }
     }
 }
 

@@ -1,25 +1,8 @@
-import ExtensionFoundation
 import Foundation
 import Core
 
-@main
-struct RC003Remote: AppExtension {
-    @AppExtensionPoint.Bind
-    var extensionPoint: AppExtensionPoint {
-        AppExtensionPoint.Identifier(host: "xyz.arianet.CouchWhip.Service", name: "remote-provider")
-    }
-
-    var configuration: some AppExtensionConfiguration {
-        ConnectionHandler { (connection: NSXPCConnection) in
-            connection.exportedInterface = NSXPCInterface(with: HIDRemoteDecoderProtocol.self)
-            connection.exportedObject = Decoder()
-            connection.resume()
-            return true
-        }
-    }
-}
-
-private final class Decoder: NSObject, HIDRemoteDecoderProtocol {
+@objc(RC003RemoteDriver)
+final class RC003RemoteDriver: NSObject, HIDRemoteDecoderProtocol {
     private let buttons: [UInt16: RemoteButton] = [
         0x4F: .right, 0x50: .left, 0x51: .down, 0x52: .up, 0x28: .select,
         0xF1: .back, 0x4A: .home, 0x80: .volumeUp, 0x81: .volumeDown,
