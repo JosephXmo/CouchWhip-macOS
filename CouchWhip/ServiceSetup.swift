@@ -333,6 +333,8 @@ final class ServiceSetup: ObservableObject {
         do {
             allowed = try await checkRootWithRetry()
         } catch let error as NSError where error.domain == Self.daemonTransportError {
+            // The stored daemon item can keep an empty container URL (fullPath is nil, spawn EX_CONFIG)
+            // after the app bundle moves. Register again from this copy so launchd can resolve it.
             message = "Restoring the approved ServiceDaemon registration…"
             try await daemon.unregister()
             try await register(daemon)
@@ -390,6 +392,15 @@ final class ServiceSetup: ObservableObject {
 
     private static let daemonTransportError = "CouchWhip.ServiceAgentToDaemon"
 
+    /// A missing Mach service (XPC 4097/4099) and a deliver deadline are the same failure:
+    /// launchd accepted the daemon job but could not spawn it, so the privileged port stays inactive.
+    static func daemonIsUnreachable(_ error: NSError) -> Bool {
+        if error.domain == NSCocoaErrorDomain && [4097, 4099].contains(error.code) { return true }
+        if error.domain == "CouchWhip.ProviderHost" { return true }
+        let text = error.localizedDescription
+        return text.contains("did not reply") || text.contains("Provider timed out")
+    }
+
     private func checkRootWithRetry() async throws -> Bool {
         for delay in [200, 600, 1200] {
             do { return try await checkRoot() }
@@ -405,9 +416,9 @@ final class ServiceSetup: ObservableObject {
             proxy.checkCaptureAccess { done(($0, $1)) }
         }
         if let error = result.1 {
-            if error.domain == NSCocoaErrorDomain && [4097, 4099].contains(error.code) {
+            if Self.daemonIsUnreachable(error) {
                 throw NSError(domain: Self.daemonTransportError, code: error.code, userInfo: [
-                    NSLocalizedDescriptionKey: "ServiceAgent could not reach ServiceDaemon (XPC \(error.code))."
+                    NSLocalizedDescriptionKey: "ServiceAgent could not reach ServiceDaemon (\(error.localizedDescription))."
                 ])
             }
             throw error

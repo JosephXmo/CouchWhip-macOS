@@ -33,6 +33,25 @@ final class BackgroundAuthorizationTests: XCTestCase {
         XCTAssertFalse(setup.message.contains("Login Items"))
     }
 
+    func testDaemonReplyTimeoutIsTreatedAsUnreachable() {
+        let timeout = NSError(domain: "CouchWhip.ProviderHost", code: 1, userInfo: [
+            NSLocalizedDescriptionKey: "The background service did not reply."
+        ])
+        let legacy = NSError(domain: "CouchWhip.ProviderHost", code: 1, userInfo: [
+            NSLocalizedDescriptionKey: "Provider timed out."
+        ])
+        let disconnected = NSError(domain: NSCocoaErrorDomain, code: 4097, userInfo: [
+            NSLocalizedDescriptionKey: "Couldn’t communicate with a helper application."
+        ])
+        let unrelated = NSError(domain: "CouchWhip.Setup", code: 1, userInfo: [
+            NSLocalizedDescriptionKey: "Background service registration did not complete."
+        ])
+        XCTAssertTrue(ServiceSetup.daemonIsUnreachable(timeout))
+        XCTAssertTrue(ServiceSetup.daemonIsUnreachable(legacy))
+        XCTAssertTrue(ServiceSetup.daemonIsUnreachable(disconnected))
+        XCTAssertFalse(ServiceSetup.daemonIsUnreachable(unrelated))
+    }
+
     func testDismissingOnePromptDoesNotRequestTheOther() {
         let setup = ServiceSetup()
         var opened: [URL] = []
