@@ -80,8 +80,8 @@ extension RemoteProviderHost {
             let version: Int
             let metadata: Data
             do {
-                (version, metadata) = try await invoke(provider, by: .now() + 5) { decoder, receive in
-                    decoder.describe { receive(.success(($0, $1))) }
+                (version, metadata) = try ModelDriverRuntime.answer { receive in
+                    provider.describe { version, data in receive(.success((version, data))) }
                 }
             } catch { throw diagnostics(for: entry).failure("The driver did not complete its handshake.", cause: error) }
             let descriptor = try JSONDecoder().decode(ProviderDescriptor.self, from: metadata)
@@ -89,20 +89,20 @@ extension RemoteProviderHost {
                 throw self.failure("Incompatible HID decoder.")
             }
             func exchange(_ packet: DecoderPacket) async throws -> [RemoteInput] {
-                let data: Data = try await invoke(provider, by: .now() + 5) { decoder, receive in
+                let data: Data = try ModelDriverRuntime.answer { receive in
                     let reply: (Data?, String?) -> Void = { result, error in
                         if let result, error == nil { receive(.success(result)) }
                         else { receive(.failure(self.failure(error ?? "Missing HID decoder reply."))) }
                     }
                     switch packet {
-                    case let .hid(id, bytes): decoder.decode(reportID: id, bytes: bytes, reply: reply)
+                    case let .hid(id, bytes): provider.decode(reportID: id, bytes: bytes, reply: reply)
                     case let .gatt(uuid, bytes, gap):
-                        guard let decode = decoder.decodeGATT else {
+                        guard let decode = provider.decodeGATT else {
                             receive(.failure(self.failure("Provider does not implement GATT decoding.")))
                             return
                         }
                         decode(uuid, bytes, gap, reply)
-                    case .end: decoder.endInput(reply: reply)
+                    case .end: provider.endInput(reply: reply)
                     }
                 }
                 return try JSONDecoder().decode([RemoteInput].self, from: data)

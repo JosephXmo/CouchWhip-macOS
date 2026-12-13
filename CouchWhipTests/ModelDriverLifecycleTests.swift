@@ -38,6 +38,11 @@ final class ModelDriverLifecycleTests: XCTestCase {
         XCTAssertEqual(ModelDriverRuntime.activeLoads(of: decoder), 0)
     }
 
+    func testActorIsolatedDecoderRepliesWithoutTimingOut() async throws {
+        let version = try await ActorDecoderProbe().describe(host: try agentBundle())
+        XCTAssertEqual(version, 1)
+    }
+
     private func useHID(_ entry: ProviderCatalog.Entry) throws {
         var driver: NSObject? = try ModelDriverRuntime.load(entry)
         XCTAssertEqual(ModelDriverRuntime.activeLoads(of: entry), 1)
@@ -48,14 +53,13 @@ final class ModelDriverLifecycleTests: XCTestCase {
         XCTAssertEqual(version, 1)
         let descriptor = try JSONDecoder().decode(ProviderDescriptor.self, from: data)
         XCTAssertEqual(descriptor.model, "RC003")
-        var payload: Data?
-        var failure: String?
-        decoder.decode(reportID: 1, bytes: Data([0x01, 0x28, 0x00, 0x00, 0x00, 0x00, 0x00])) { bytes, error in
-            payload = bytes
-            failure = error
+        let payload: Data = try ModelDriverRuntime.answer { receive in
+            decoder.decode(reportID: 1, bytes: Data([0x01, 0x28, 0x00, 0x00, 0x00, 0x00, 0x00])) { bytes, error in
+                if let bytes, error == nil { receive(.success(bytes)) }
+                else { receive(.failure(CocoaError(.coderInvalidValue))) }
+            }
         }
-        XCTAssertNil(failure)
-        let events = try JSONDecoder().decode([RemoteInput].self, from: try XCTUnwrap(payload))
+        let events = try JSONDecoder().decode([RemoteInput].self, from: payload)
         XCTAssertEqual(events, [.button(.select, pressed: true)])
         driver = nil
         _ = ModelDriverRuntime.unload(entry)
@@ -64,26 +68,38 @@ final class ModelDriverLifecycleTests: XCTestCase {
     private func useFixture(_ entry: ProviderCatalog.Entry) throws {
         var driver: NSObject? = try ModelDriverRuntime.load(entry)
         let fixture = try XCTUnwrap(driver as? RemoteProviderProtocol)
-        var version = 0
-        var data = Data()
-        fixture.describe { version = $0; data = $1 }
-        XCTAssertEqual(version, ProviderContract.version)
-        let descriptor = try JSONDecoder().decode(ProviderDescriptor.self, from: data)
+        let described: (Int, Data) = try ModelDriverRuntime.answer { receive in
+            fixture.describe { receive(.success(($0, $1))) }
+        }
+        XCTAssertEqual(described.0, ProviderContract.version)
+        let descriptor = try JSONDecoder().decode(ProviderDescriptor.self, from: described.1)
         XCTAssertEqual(descriptor.model, "Dummy Remote")
         let session = UUID().uuidString
-        var payload: Data?
-        var failure: String?
-        fixture.readInput(session: session) { bytes, error in
-            payload = bytes
-            failure = error
+        let payload: Data = try ModelDriverRuntime.answer { receive in
+            fixture.readInput(session: session) { bytes, error in
+                if let bytes, error == nil { receive(.success(bytes)) }
+                else { receive(.failure(CocoaError(.coderInvalidValue))) }
+            }
         }
-        XCTAssertNil(failure)
-        let batch = try JSONDecoder().decode(RemoteInputBatch.self, from: try XCTUnwrap(payload))
+        let batch = try JSONDecoder().decode(RemoteInputBatch.self, from: payload)
         XCTAssertEqual(batch.session, session)
         XCTAssertEqual(batch.processID, getpid())
         XCTAssertFalse(batch.events.isEmpty)
         driver = nil
         _ = ModelDriverRuntime.unload(entry)
     }
+}
 
+private actor ActorDecoderProbe {
+    func describe(host: Bundle) throws -> Int {
+        let catalog = try ProviderCatalog(host: host)
+        let device = HIDDeviceIdentity(vendorID: 10007, productID: 12984, transport: "Bluetooth Low Energy")
+        let entry = try catalog.select(.hidDecoder, device: device)
+        let driver = try ModelDriverRuntime.load(entry)
+        defer { _ = ModelDriverRuntime.unload(entry) }
+        let decoder = try XCTUnwrap(driver as? HIDRemoteDecoderProtocol)
+        return try ModelDriverRuntime.answer { receive in
+            decoder.describe { version, _ in receive(.success(version)) }
+        }
+    }
 }

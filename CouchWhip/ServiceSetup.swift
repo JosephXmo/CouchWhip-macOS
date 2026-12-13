@@ -119,11 +119,15 @@ final class ServiceSetup: ObservableObject {
     func chooseModelDriver() {
         guard !working else { return }
         let picker = NSOpenPanel()
+        let delegate = ModelDriverOpenDelegate()
+        ModelDriverOpenPanel.configure(picker)
+        picker.delegate = delegate
         picker.title = "Import Model Driver"
         picker.prompt = "Import"
-        picker.allowedContentTypes = [.bundle]
-        picker.treatsFilePackagesAsDirectories = false
         picker.message = "Select a signed model driver bundle."
+        if let directory = ProcessInfo.processInfo.environment["CW_MODEL_DRIVER_PANEL_DIRECTORY"], !directory.isEmpty {
+            picker.directoryURL = URL(fileURLWithPath: directory, isDirectory: true)
+        }
         guard picker.runModal() == .OK, let url = picker.url else { return }
         importModelDriver(at: url)
     }
@@ -462,5 +466,36 @@ final class ServiceSetup: ObservableObject {
 
     nonisolated private func setupError(_ description: String) -> NSError {
         NSError(domain: "CouchWhip.Setup", code: 1, userInfo: [NSLocalizedDescriptionKey: description])
+    }
+}
+
+enum ModelDriverOpenPanel {
+    /// `UTType.bundle` conforms to a directory. Restricting the panel to that type
+    /// disables a `.bundle` package Launch Services has typed as a plain folder,
+    /// which is how a driver copied to the Desktop is presented. The delegate
+    /// accepts the extension instead, and packages are not opened as folders.
+    static func configure(_ panel: NSOpenPanel) {
+        panel.canChooseFiles = true
+        panel.canChooseDirectories = true
+        panel.allowsMultipleSelection = false
+        panel.treatsFilePackagesAsDirectories = false
+        panel.resolvesAliases = true
+        panel.allowedContentTypes = []
+    }
+}
+
+final class ModelDriverOpenDelegate: NSObject, NSOpenSavePanelDelegate {
+    func panel(_ sender: Any, shouldEnable url: URL) -> Bool {
+        if url.pathExtension.caseInsensitiveCompare("bundle") == .orderedSame { return true }
+        var directory: ObjCBool = false
+        return FileManager.default.fileExists(atPath: url.path, isDirectory: &directory) && directory.boolValue
+    }
+
+    func panel(_ sender: Any, validate url: URL) throws {
+        guard url.pathExtension.caseInsensitiveCompare("bundle") == .orderedSame else {
+            throw CocoaError(.fileReadInvalidFileName, userInfo: [
+                NSLocalizedDescriptionKey: "Select a model driver bundle (.bundle)."
+            ])
+        }
     }
 }

@@ -54,6 +54,37 @@ final class CouchWhipUITests: XCTestCase {
     }
 
     @MainActor
+    func testImportPanelSelectsBundlePackage() throws {
+        let app = XCUIApplication()
+        app.launch()
+        let file = app.menuBars.menuBarItems["File"]
+        XCTAssertTrue(file.waitForExistence(timeout: 8))
+        file.click()
+        file.menuItems["Import Model Driver…"].click()
+        let panel = app.dialogs["Import Model Driver"]
+        XCTAssertTrue(panel.waitForExistence(timeout: 5))
+        let browser = panel.browsers["ColumnView"]
+        let desktop = browser.textFields.matching(NSPredicate(format: "value == 'Desktop'")).firstMatch
+        if !desktop.waitForExistence(timeout: 2) {
+            panel.staticTexts.matching(NSPredicate(format: "value == 'Desktop'")).firstMatch.click()
+        } else {
+            desktop.click()
+        }
+        let driver = browser.textFields.matching(NSPredicate(format: "value BEGINSWITH 'DeskDriver'")).firstMatch
+        guard driver.waitForExistence(timeout: 3) else {
+            panel.buttons["Cancel"].click()
+            throw XCTSkip("Desktop has no DeskDriver.bundle fixture to select.")
+        }
+        driver.click()
+        let choose = panel.buttons["Import"]
+        XCTAssertTrue(choose.isEnabled, "The .bundle package must be selectable")
+        choose.click()
+        XCTAssertTrue(panel.waitForNonExistence(timeout: 5))
+        let notice = app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'DeskDriver' OR value CONTAINS 'DeskDriver'")).firstMatch
+        XCTAssertTrue(notice.waitForExistence(timeout: 8))
+    }
+
+    @MainActor
     func testLaunchPerformance() throws {
         // This measures how long it takes to launch your application.
         measure(metrics: [XCTApplicationLaunchMetric()]) {

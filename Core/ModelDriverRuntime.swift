@@ -17,12 +17,25 @@ public enum ModelDriverRuntime {
         let bundle = try retainImage(at: url)
         do { return try instantiate(bundle, role: entry.manifest.role) }
         catch {
-            _ = releaseImage(at: url)
+            _ = releaseImage(at: url, unmap: false)
             throw error
         }
     }
 
+    /// Reads the reply an in-process driver makes before returning.
+    /// Capture runs on an actor. Waiting for that reply with a continuation deadlocks there,
+    /// and the old extension timeout then reports "Provider timed out."
+    public static func answer<T>(_ send: (@escaping (Result<T, Error>) -> Void) -> Void) throws -> T {
+        var result: Result<T, Error>?
+        send { result = $0 }
+        guard let result else {
+            throw loadingError("The model driver returned without replying.")
+        }
+        return try result.get()
+    }
+
     /// Loads and releases one instance so a missing executable or principal class fails before capture.
+    /// The image stays mapped. Unmapping it from the device list races with capture.
     public static func preflight(_ entry: ProviderCatalog.Entry) throws {
         var object: NSObject? = try load(entry)
         object = nil
@@ -33,12 +46,11 @@ public enum ModelDriverRuntime {
         lock.withLock { images[entry.url.standardizedFileURL]?.count ?? 0 }
     }
 
-    /// Decrements the load count. When the last user finishes, asks the bundle to unmap.
-    /// Returns whether the image was unmapped. macOS can refuse to unmap a bundle that
-    /// registered Objective-C classes; the load count is still zero and a later load reuses the image.
+    /// Decrements the load count. The Mach-O image stays mapped unless `unmap` is set.
+    /// A long-running agent must not unmap a driver the device list also loads.
     @discardableResult
-    public static func unload(_ entry: ProviderCatalog.Entry) -> Bool {
-        releaseImage(at: entry.url.standardizedFileURL)
+    public static func unload(_ entry: ProviderCatalog.Entry, unmap: Bool = false) -> Bool {
+        releaseImage(at: entry.url.standardizedFileURL, unmap: unmap)
     }
 
     private static func retainImage(at url: URL) throws -> Bundle {
@@ -61,7 +73,7 @@ public enum ModelDriverRuntime {
         }
     }
 
-    private static func releaseImage(at url: URL) -> Bool {
+    private static func releaseImage(at url: URL, unmap: Bool) -> Bool {
         let bundle: Bundle? = lock.withLock {
             guard var image = images[url] else { return nil }
             image.count -= 1
@@ -70,7 +82,7 @@ public enum ModelDriverRuntime {
                 return nil
             }
             images[url] = nil
-            return image.bundle
+            return unmap ? image.bundle : nil
         }
         guard let bundle else { return false }
         return bundle.unload()

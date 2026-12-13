@@ -53,10 +53,10 @@ if arguments.first == "--load-bundle", arguments.count == 2 {
             throw ModelDriverRuntime.loadingError("The bundle principal class does not implement a model driver.")
         }
         driver = nil
-        let unmapped = ModelDriverRuntime.unload(entry)
+        let unmapped = ModelDriverRuntime.unload(entry, unmap: true)
         var reloaded: NSObject? = try ModelDriverRuntime.load(entry)
         reloaded = nil
-        _ = ModelDriverRuntime.unload(entry)
+        _ = ModelDriverRuntime.unload(entry, unmap: true)
         let line = "loaded \(identifier) role \(role) unmapped=\(unmapped) active=\(ModelDriverRuntime.activeLoads(of: entry))\n"
         try FileHandle.standardOutput.write(contentsOf: Data(line.utf8))
         exit(EXIT_SUCCESS)

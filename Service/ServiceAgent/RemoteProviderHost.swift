@@ -12,9 +12,8 @@ enum RemoteProviderHost {
             guard let provider = driver as? RemoteProviderProtocol else {
                 throw diagnostics(for: entry).failure("The model driver principal class does not provide the voice fixture.")
             }
-            let deadline = DispatchTime.now() + 5
-            let (version, metadata): (Int, Data) = try await invoke(provider, by: deadline) { fixture, receive in
-                fixture.describe { receive(.success(($0, $1))) }
+            let (version, metadata): (Int, Data) = try ModelDriverRuntime.answer { receive in
+                provider.describe { version, data in receive(.success((version, data))) }
             }
             guard version == ProviderContract.version else { throw failure("Unsupported fixture protocol \(version).") }
             let descriptor = try JSONDecoder().decode(ProviderDescriptor.self, from: metadata)
@@ -26,15 +25,15 @@ enum RemoteProviderHost {
             let voice = RemoteSession(keyboard: keyboard, audio: recording)
             var events: [RemoteInput] = []
             do {
-                try await readFixture(provider, session: id.generation.uuidString, by: deadline) { batch in
+                try await readFixture(provider, session: id.generation.uuidString) { batch in
                     for input in batch.events {
                         try await voice.handleVoiceInput(input, from: id, key: DiagnosticVoiceKey.usage)
                     }
                     events.append(contentsOf: batch.events)
                 }
                 let observed = try JSONEncoder().encode(events)
-                let error: String? = try await invoke(provider, by: deadline) { fixture, receive in
-                    fixture.validateReplay(observed) { receive(.success($0)) }
+                let error: String? = try ModelDriverRuntime.answer { receive in
+                    provider.validateReplay(observed) { receive(.success($0)) }
                 }
                 if let error { throw failure(error) }
                 var pairs = 0, samples = 0, touch = 0, motion = 0, infrared = 0
@@ -66,13 +65,13 @@ enum RemoteProviderHost {
     }
 
     private static func readFixture(
-        _ provider: RemoteProviderProtocol, session: String, by deadline: DispatchTime,
+        _ provider: RemoteProviderProtocol, session: String,
         consume: (RemoteInputBatch) async throws -> Void
     ) async throws {
         // A finite diagnostic must also terminate if a provider never reports end of input.
         for _ in 0..<64 {
-            let data: Data = try await invoke(provider, by: deadline) { fixture, receive in
-                fixture.readInput(session: session) { bytes, error in
+            let data: Data = try ModelDriverRuntime.answer { receive in
+                provider.readInput(session: session) { bytes, error in
                     guard let bytes, error == nil else {
                         receive(.failure(failure(error ?? "Missing input batch.")))
                         return
@@ -106,13 +105,6 @@ enum RemoteProviderHost {
             }
         }
         return unavailable
-    }
-
-    static func invoke<T, Provider>(
-        _ provider: Provider, by deadline: DispatchTime,
-        send: (Provider, @escaping (Result<T, Error>) -> Void) -> Void
-    ) async throws -> T {
-        try await deliver(by: deadline) { receive in send(provider, receive) }
     }
 
     static func request<T, Provider>(
