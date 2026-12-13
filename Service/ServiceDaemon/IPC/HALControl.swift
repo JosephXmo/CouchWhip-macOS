@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 import Security
 
@@ -76,6 +77,23 @@ struct HALDriverContents: Codable {
               let constraint,
               SecStaticCodeCheckValidity(code, flags, constraint) == errSecSuccess else {
             throw HALInstallError("CouchWhip could not verify the signed audio driver at \(bundle.path).")
+        }
+    }
+}
+
+enum DriverQuarantine {
+    /// App Sandbox stamps this on every file ServiceDaemon creates outside its container.
+    /// coreaudiod then refuses the plugin: "library load disallowed by system policy".
+    static func clear(_ root: URL) throws {
+        let name = "com.apple.quarantine"
+        var paths = [root.path]
+        if let enumerator = FileManager.default.enumerator(at: root, includingPropertiesForKeys: nil) {
+            for case let url as URL in enumerator { paths.append(url.path) }
+        }
+        for path in paths {
+            if removexattr(path, name, XATTR_NOFOLLOW) != 0, errno != ENOATTR {
+                throw HALInstallError("Could not remove the sandbox quarantine attribute from \(path). Core Audio will not load the driver.")
+            }
         }
     }
 }

@@ -75,6 +75,7 @@ struct HALDriverFiles {
             if try requireSafeDirectory(stagingParent, optional: true) {
                 try files.removeItem(at: stagingParent)
             }
+            if existing { reloadCoreAudio() }
             return
         }
 
@@ -88,6 +89,17 @@ struct HALDriverFiles {
         } else {
             guard renamex_np(staged.path, destination.path, UInt32(RENAME_EXCL)) == 0 else { throw posixError() }
         }
+        try DriverQuarantine.clear(destination)
+        reloadCoreAudio()
+    }
+
+    /// SIP rejects `launchctl kickstart` of coreaudiod. A normal SIGTERM lets launchd respawn it.
+    private func reloadCoreAudio() {
+        let task = Process()
+        task.executableURL = URL(fileURLWithPath: "/usr/bin/killall")
+        task.arguments = ["-TERM", "coreaudiod"]
+        try? task.run()
+        task.waitUntilExit()
     }
 
     private func makeStagingDirectory() throws -> URL {

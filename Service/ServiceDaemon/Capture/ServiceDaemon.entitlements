@@ -17,5 +17,13 @@
 		<string>/Library/Audio/Plug-Ins/HAL/CouchWhipAudio.driver/</string>
 		<string>/Library/Audio/Plug-Ins/HAL/.CouchWhipAudio.staging/</string>
 	</array>
+	<key>com.apple.security.temporary-exception.sbpl</key>
+	<array>
+		<string>(allow file-write-xattr (xattr "com.apple.quarantine") (subpath "/Library/Audio/Plug-Ins/HAL/CouchWhipAudio.driver") (subpath "/Library/Audio/Plug-Ins/HAL/.CouchWhipAudio.staging"))</string>
+		<string>(allow process-exec (literal "/usr/bin/killall"))</string>
+		<string>(allow process-fork)</string>
+		<string>(allow process-info-listpids)</string>
+		<string>(allow signal (literal "/usr/sbin/coreaudiod"))</string>
+	</array>
 </dict>
 </plist>

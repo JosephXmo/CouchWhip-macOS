@@ -45,17 +45,18 @@ final class HALManagement: ObservableObject {
     private func update(install: Bool) {
         refresh()
         guard install ? canInstall : canUninstall else { return }
-        let wasInstalled = isInstalled
         working = true
         message = install ? "Installing the audio driver…" : "Uninstalling the audio driver…"
         Task {
             defer { working = false }
             do {
                 if install { try await send() } else { try await Self.uninstallInstalledDriver() }
+                let settled = await Self.waitUntilDriver(installed: install)
                 refresh()
-                message = install ? "Audio driver installed." : "Audio driver uninstalled."
-                if install && wasInstalled {
-                    message += " Restart your Mac to apply the update."
+                if install {
+                    message = settled ? "Audio driver installed." : "Audio driver installed. Core Audio has not loaded it yet. In Terminal, run sudo killall coreaudiod."
+                } else {
+                    message = settled ? "Audio driver uninstalled." : "Audio driver uninstalled. In Terminal, run sudo killall coreaudiod to drop it from Core Audio."
                 }
             } catch {
                 refresh()
@@ -102,6 +103,16 @@ final class HALManagement: ObservableObject {
         }
         for try await _ in reply { return }
         throw CancellationError()
+    }
+
+    private static func waitUntilDriver(installed: Bool) async -> Bool {
+        let deadline = ContinuousClock.now + .seconds(8)
+        while true {
+            let loaded = await Task.detached(priority: .utility) { uids.map(deviceIsAvailable) }.value
+            if loaded.allSatisfy({ $0 == installed }) { return true }
+            if ContinuousClock.now >= deadline { return false }
+            try? await Task.sleep(for: .milliseconds(400))
+        }
     }
 
     nonisolated private static func deviceIsAvailable(_ uid: String) -> Bool {

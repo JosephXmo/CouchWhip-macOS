@@ -210,7 +210,7 @@ struct ContentView: View {
                 VStack(alignment: .leading, spacing: 4) {
                     if !setup.message.isEmpty { Text(setup.message) }
                     if !hal.message.isEmpty { Text(hal.message) }
-                    if hal.requiresRestart { Text("Restart your Mac to apply the audio driver change.") }
+                    if hal.requiresRestart { Text("Core Audio has not picked up the driver change. In Terminal, run sudo killall coreaudiod.") }
                 }
                 .font(.callout)
                 .textSelection(.enabled)
