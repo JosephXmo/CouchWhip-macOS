@@ -110,8 +110,8 @@
             "RC003Remote/frameworks",
           ],
         },
-        { "path": "<PRODUCTS>/DummyRemote.bundle", "id": "625EE78F426847C9ADC2CCDA", "type": "wrapper.cfbundle", "index": false, "target-membership": [ { "build-phase": "ServiceAgent/copy/Embed Model Drivers", "code-sign-on-copy": true } ] },
-        { "path": "<PRODUCTS>/RC003Remote.bundle", "id": "559ED47D876647968494E684", "type": "wrapper.cfbundle", "index": false, "target-membership": [ { "build-phase": "ServiceAgent/copy/Embed Model Drivers", "code-sign-on-copy": true } ] },
+        { "path": "<PRODUCTS>/DummyRemote.bundle", "id": "625EE78F426847C9ADC2CCDA", "type": "wrapper.cfbundle", "index": false },
+        { "path": "<PRODUCTS>/RC003Remote.bundle", "id": "559ED47D876647968494E684", "type": "wrapper.cfbundle", "index": false },
         { "path": "<PRODUCTS>/CouchWhip.app", "id": "8157D51C30B96E04009F0F46", "type": "wrapper.application", "index": false },
         { "path": "<PRODUCTS>/CouchWhipTests.xctest", "id": "8157D52930B96E05009F0F46", "type": "wrapper.cfbundle", "index": false },
         { "path": "<PRODUCTS>/CouchWhipUITests.xctest", "id": "8157D53330B96E05009F0F46", "type": "wrapper.cfbundle", "index": false },
@@ -147,18 +147,10 @@
       "product-type": "application",
       "dependencies": [
         "Core",
-        "DummyRemote",
-        "RC003Remote",
       ],
       "build-phases": [
         "compile-sources",
         "frameworks",
-        {
-          "kind": "copy",
-          "name": "Embed Model Drivers",
-          "bundle-base-path": "build-products-directory",
-          "relative-path": "$(CONTENTS_FOLDER_PATH)/Extensions",
-        },
       ],
       "build-settings": {
         "CODE_SIGN_ENTITLEMENTS": "Service/ServiceAgent/ServiceAgent.entitlements",
@@ -336,6 +328,8 @@
       "dependencies": [
         "CouchWhip",
         "Core",
+        "DummyRemote",
+        "RC003Remote",
       ],
       "build-phases": [
         "compile-sources",

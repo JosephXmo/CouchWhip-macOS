@@ -8,12 +8,19 @@ final class ModelDriverLifecycleTests: XCTestCase {
         return try XCTUnwrap(Bundle(url: url), "ServiceAgent is missing from \(url.path)")
     }
 
+    private func builtDriver(_ name: String) throws -> ProviderCatalog.Entry {
+        let url = Bundle.main.bundleURL.deletingLastPathComponent().appendingPathComponent("\(name).bundle")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: url.path), "Build \(name).bundle beside CouchWhip.app. It is an imported plugin, not part of ServiceAgent.")
+        return try ProviderCatalog.Entry(url: url, isInstalled: false)
+    }
+
     func testDiscoverLoadUseUnloadAndReloadDrivers() throws {
         let host = try agentBundle()
-        let catalog = try ProviderCatalog(host: host)
-        let device = HIDDeviceIdentity(vendorID: 10007, productID: 12984, transport: "Bluetooth Low Energy")
-        let decoder = try catalog.select(.hidDecoder, device: device)
-        let fixture = try catalog.select(.voiceFixture)
+        let embedded = host.bundleURL.appendingPathComponent("Contents/Extensions")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: embedded.appendingPathComponent("RC003Remote.bundle").path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: embedded.appendingPathComponent("DummyRemote.bundle").path))
+        let decoder = try builtDriver("RC003Remote")
+        let fixture = try builtDriver("DummyRemote")
         XCTAssertEqual(decoder.identifier, "xyz.arianet.CouchWhip.Service.RC003Remote")
         XCTAssertEqual(fixture.identifier, "xyz.arianet.CouchWhip.Service.DummyRemote")
 
@@ -39,7 +46,7 @@ final class ModelDriverLifecycleTests: XCTestCase {
     }
 
     func testActorIsolatedDecoderRepliesWithoutTimingOut() async throws {
-        let version = try await ActorDecoderProbe().describe(host: try agentBundle())
+        let version = try await ActorDecoderProbe().describe()
         XCTAssertEqual(version, 1)
     }
 
@@ -91,10 +98,9 @@ final class ModelDriverLifecycleTests: XCTestCase {
 }
 
 private actor ActorDecoderProbe {
-    func describe(host: Bundle) throws -> Int {
-        let catalog = try ProviderCatalog(host: host)
-        let device = HIDDeviceIdentity(vendorID: 10007, productID: 12984, transport: "Bluetooth Low Energy")
-        let entry = try catalog.select(.hidDecoder, device: device)
+    func describe() throws -> Int {
+        let url = Bundle.main.bundleURL.deletingLastPathComponent().appendingPathComponent("RC003Remote.bundle")
+        let entry = try ProviderCatalog.Entry(url: url, isInstalled: false)
         let driver = try ModelDriverRuntime.load(entry)
         defer { _ = ModelDriverRuntime.unload(entry) }
         let decoder = try XCTUnwrap(driver as? HIDRemoteDecoderProtocol)

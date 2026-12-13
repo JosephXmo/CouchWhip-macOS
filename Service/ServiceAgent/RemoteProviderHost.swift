@@ -127,7 +127,7 @@ enum RemoteProviderHost {
     ) async throws -> T {
         try await withCheckedThrowingContinuation { continuation in
             let reply = PendingReply(continuation)
-            let timeout = DispatchWorkItem { reply.finish(.failure(failure("Provider timed out."))) }
+            let timeout = DispatchWorkItem { reply.finish(.failure(failure("The background service did not reply."))) }
             DispatchQueue.global().asyncAfter(deadline: deadline, execute: timeout)
             let receive: (Result<T, Error>) -> Void = { result in
                 timeout.cancel()
