@@ -61,6 +61,18 @@ struct ContentView: View {
             else { monitor.stop() }
         }
         .onDisappear { monitor.stop() }
+        .alert(
+            setup.permissionPrompt?.title ?? "",
+            isPresented: Binding(
+                get: { setup.permissionPrompt != nil },
+                set: { if !$0 { setup.dismissPermissionPrompt() } }
+            ),
+            presenting: setup.permissionPrompt
+        ) { _ in
+            Button("OK", role: .cancel) {}
+        } message: { prompt in
+            Text(prompt.explanation)
+        }
     }
 
     private var sidebar: some View {

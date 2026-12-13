@@ -14,11 +14,34 @@ final class ServiceSetup: ObservableObject {
         case daemon = "ServiceDaemon"
     }
 
+    enum PermissionPrompt: String, Identifiable {
+        case loginItems
+        case inputMonitoring
+
+        var id: String { rawValue }
+
+        var title: String {
+            switch self {
+            case .loginItems: "Allow CouchWhip in the Background"
+            case .inputMonitoring: "Allow Input Monitoring"
+            }
+        }
+
+        var explanation: String {
+            switch self {
+            case .loginItems:
+                "CouchWhip registered ServiceAgent and ServiceDaemon so they can run in the background. macOS shows a notification for Login Items. Open System Settings from that notification and allow CouchWhip. Input Monitoring is requested only when a remote needs it."
+            case .inputMonitoring:
+                "Capturing a remote needs ServiceDaemon to monitor input. System Settings is open to Privacy & Security → Input Monitoring. Turn ServiceDaemon on, then try Capture again."
+            }
+        }
+    }
+
     let agent = AgentRegistration.service
     let daemon = SMAppService.daemon(plistName: "xyz.arianet.CouchWhip.capture.plist")
     @Published private(set) var message = ""
     @Published private(set) var working = false
-    @Published private(set) var verified = false
+    @Published private(set) var permissionPrompt: PermissionPrompt?
     @Published private(set) var installed = false
     @Published private(set) var agentStatus: SMAppService.Status = .notRegistered
     @Published private(set) var daemonStatus: SMAppService.Status = .notRegistered
@@ -26,13 +49,14 @@ final class ServiceSetup: ObservableObject {
     private let log = Logger(subsystem: "xyz.arianet.CouchWhip", category: "Setup")
     private var task: Task<Void, Never>?
     private let pendingKey = "CouchWhip.pendingServiceSetup"
+    var openSettingsURL: (URL) -> Void = { NSWorkspace.shared.open($0) }
 
     var servicesReady: Bool { agentStatus == .enabled && daemonStatus == .enabled }
     var canCancel: Bool { working && task != nil }
 
     func resumePending() {
-        guard task == nil, let intent = UserDefaults.standard.string(forKey: pendingKey) else { return }
-        enable(capture: intent == "capture")
+        guard task == nil, UserDefaults.standard.string(forKey: pendingKey) != nil else { return }
+        enable()
     }
 
     func refresh() {
@@ -42,7 +66,21 @@ final class ServiceSetup: ObservableObject {
         if daemonState != daemonStatus { daemonStatus = daemonState }
         let hasJobs = [agentState, daemonState].contains { [.enabled, .requiresApproval].contains($0) }
         if installed != hasJobs { installed = hasJobs }
-        if !servicesReady && verified { verified = false }
+    }
+
+    func dismissPermissionPrompt() { permissionPrompt = nil }
+
+    func presentLoginItemsAuthorization() {
+        permissionPrompt = .loginItems
+        message = "Allow CouchWhip to run in the background. Use the system notification to open Login Items settings."
+    }
+
+    func presentInputMonitoringAuthorization() {
+        permissionPrompt = .inputMonitoring
+        message = "Allow ServiceDaemon in Privacy & Security → Input Monitoring, then try Capture again."
+        if let pane = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent") {
+            openSettingsURL(pane)
+        }
     }
 
     func status(of service: BackgroundService) -> SMAppService.Status {
@@ -64,8 +102,7 @@ final class ServiceSetup: ObservableObject {
                     do { try job.register() }
                     catch { if job.status != .requiresApproval { throw error } }
                     if job.status == .requiresApproval {
-                        message = "Approve \(service.rawValue) in Login Items."
-                        SMAppService.openSystemSettingsLoginItems()
+                        presentLoginItemsAuthorization()
                     } else if job.status == .enabled {
                         message = "\(service.rawValue) registered."
                     } else {
@@ -161,17 +198,8 @@ final class ServiceSetup: ObservableObject {
     func changeCapture(for device: ConnectedRemote, capture: Bool) async {
         guard !working else { return }
         do {
-            if capture && !verified {
-                guard try await checkRootWithRetry() else {
-                    let helper = try jobBundle(plistName: "xyz.arianet.CouchWhip.capture.plist", folder: "LaunchDaemons")
-                    let configuration = NSWorkspace.OpenConfiguration()
-                    configuration.createsNewApplicationInstance = true
-                    configuration.activates = false
-                    _ = try await NSWorkspace.shared.openApplication(at: helper, configuration: configuration)
-                    message = "Allow ServiceDaemon in Privacy & Security → Input Monitoring, then try Capture again."
-                    return
-                }
-                verified = true
+            if capture {
+                guard try await authorizeInputMonitoring() else { return }
             }
             let problem: String? = try await agentRequest { agent, done in
                 if capture { agent.captureRemote(registryID: device.id, reply: done) }
@@ -183,85 +211,44 @@ final class ServiceSetup: ObservableObject {
         }
     }
 
-    func enable(capture: Bool = false) {
+    func enable() {
         guard task == nil, !working else { return }
-        UserDefaults.standard.set(capture ? "capture" : "register", forKey: pendingKey)
+        UserDefaults.standard.set("register", forKey: pendingKey)
         working = true
-        verified = false
         task = Task {
             defer { working = false; task = nil; refresh() }
             do {
-                let host = try jobBundle(plistName: AgentEndpoint.plistName, folder: "LaunchAgents")
-                let helper = try jobBundle(plistName: "xyz.arianet.CouchWhip.capture.plist", folder: "LaunchDaemons")
-                _ = LSRegisterURL(helper as CFURL, true)
-                _ = LSRegisterURL(host as CFURL, true)
-                for job in [agent, daemon] {
-                    try Task.checkCancellation()
-                    if job.status != .enabled && job.status != .requiresApproval {
-                        do { try job.register() }
-                        catch { if job.status != .requiresApproval { throw error } }
-                    }
+                try await registerBackgroundServices()
+                if agent.status == .requiresApproval || daemon.status == .requiresApproval {
+                    presentLoginItemsAuthorization()
+                    try await waitForApproval()
                 }
-                try await waitForApproval()
-
+                guard agent.status == .enabled && daemon.status == .enabled else {
+                    throw setupError("Background service registration did not complete.")
+                }
                 message = "Connecting to ServiceAgent…"
                 try await connectToAgent()
-
-                message = "Checking input monitoring for ServiceDaemon…"
-                var allowed: Bool
-                do {
-                    allowed = try await checkRootWithRetry()
-                } catch let error as NSError where error.domain == Self.daemonTransportError {
-                    // BTM can mark a newly approved job enabled before launchd publishes its Mach service.
-                    // Repair that specific missing path once using the owning app's SMAppService.
-                    message = "Restoring the approved ServiceDaemon registration…"
-                    try Task.checkCancellation()
-                    try await daemon.unregister()
-                    do { try daemon.register() }
-                    catch { if daemon.status != .requiresApproval { throw error } }
-                    try await waitForApproval()
-                    allowed = try await checkRootWithRetry()
-                }
-                log.notice("Daemon preflight granted=\(allowed)")
-                if !allowed {
-                    // Launch the actual daemon bundle once as the console user so TCC
-                    // can present its own consent UI. Do not send privileged arguments.
-                    let config = NSWorkspace.OpenConfiguration()
-                    config.createsNewApplicationInstance = true
-                    config.activates = false
-                    _ = try await NSWorkspace.shared.openApplication(at: helper, configuration: config)
-                    _ = LSRegisterURL(helper as CFURL, true)
-                    message = "Allow ServiceDaemon to monitor input in the macOS prompt. Setup will continue automatically."
-                    try await Task.sleep(for: .seconds(12))
-                    allowed = try await checkRootWithRetry()
-                    if !allowed, let pane = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent") {
-                        message = "Enable ServiceDaemon in Input Monitoring. CouchWhip will verify the permission automatically."
-                        NSWorkspace.shared.open(pane)
-                    }
-                }
-                while !allowed {
-                    try await Task.sleep(for: .seconds(12))
-                    allowed = try await checkRootWithRetry()
-                }
-                try Task.checkCancellation()
-                verified = true
-                if capture {
-                    message = "Opening RC003 and connecting its decoder…"
-                    try await acquireAndConfirm()
-                    log.notice("Real RC003 exclusive acquire succeeded")
-                    message = "RC003 is captured."
-                } else {
-                    message = "Services registered. ServiceDaemon has input monitoring access."
-                }
+                message = "ServiceAgent and ServiceDaemon are registered to run in the background."
                 UserDefaults.standard.removeObject(forKey: pendingKey)
             } catch is CancellationError {
                 message = "Setup cancelled."
             } catch {
                 UserDefaults.standard.removeObject(forKey: pendingKey)
                 message = error.localizedDescription
-                log.error("Setup or capture failed: \(error.localizedDescription, privacy: .public)")
+                log.error("Setup failed: \(error.localizedDescription, privacy: .public)")
             }
         }
+    }
+
+    /// Used by the hardware acceptance test after background registration. Capture checks Input Monitoring on its own.
+    func beginExclusiveCapture() async throws {
+        guard try await authorizeInputMonitoring() else {
+            throw setupError(message.isEmpty ? "Input Monitoring is not authorized." : message)
+        }
+        message = "Opening RC003 and connecting its decoder…"
+        try await acquireAndConfirm()
+        log.notice("Real RC003 exclusive acquire succeeded")
+        message = "RC003 is captured."
     }
 
     func cancel() {
@@ -278,7 +265,7 @@ final class ServiceSetup: ObservableObject {
         for job in [agent, daemon] where [.enabled, .requiresApproval].contains(job.status) {
             do { try await job.unregister() } catch { failures.append(error.localizedDescription) }
         }
-        verified = false
+        permissionPrompt = nil
         message = failures.joined(separator: "\n")
     }
 
@@ -308,16 +295,70 @@ final class ServiceSetup: ObservableObject {
     }
 
     private func waitForApproval() async throws {
-        if [agent, daemon].contains(where: { $0.status == .requiresApproval }) {
-            message = "Approve CouchWhip in Login Items. Setup will continue automatically."
-            SMAppService.openSystemSettingsLoginItems()
-            while [agent, daemon].contains(where: { $0.status == .requiresApproval }) {
-                try await Task.sleep(for: .seconds(1))
+        while agent.status == .requiresApproval || daemon.status == .requiresApproval {
+            try await Task.sleep(for: .seconds(1))
+        }
+    }
+
+    private func registerBackgroundServices() async throws {
+        let host = try jobBundle(plistName: AgentEndpoint.plistName, folder: "LaunchAgents")
+        let helper = try jobBundle(plistName: "xyz.arianet.CouchWhip.capture.plist", folder: "LaunchDaemons")
+        _ = LSRegisterURL(helper as CFURL, true)
+        _ = LSRegisterURL(host as CFURL, true)
+        for job in [agent, daemon] {
+            try Task.checkCancellation()
+            try await register(job)
+        }
+    }
+
+    private func register(_ job: SMAppService) async throws {
+        guard job.status != .enabled && job.status != .requiresApproval else { return }
+        do { try job.register() }
+        catch {
+            if job.status == .requiresApproval { return }
+            try await Task.sleep(for: .milliseconds(400))
+            guard job.status != .enabled && job.status != .requiresApproval else { return }
+            do { try job.register() }
+            catch { if job.status != .requiresApproval { throw error } }
+        }
+    }
+
+    /// Input Monitoring is checked only when capture needs it. Login Items approval is not a prerequisite for this prompt.
+    private func authorizeInputMonitoring() async throws -> Bool {
+        let allowed: Bool
+        do {
+            allowed = try await checkRootWithRetry()
+        } catch let error as NSError where error.domain == Self.daemonTransportError {
+            message = "Restoring the approved ServiceDaemon registration…"
+            try await daemon.unregister()
+            try await register(daemon)
+            if daemon.status == .requiresApproval {
+                presentLoginItemsAuthorization()
+                return false
             }
+            guard daemon.status == .enabled else {
+                throw setupError("ServiceDaemon registration did not complete.")
+            }
+            return try await finishInputMonitoringCheck(try await checkRootWithRetry())
         }
-        guard agent.status == .enabled && daemon.status == .enabled else {
-            throw setupError("Background service registration did not complete.")
+        return try await finishInputMonitoringCheck(allowed)
+    }
+
+    private func finishInputMonitoringCheck(_ currentlyAllowed: Bool) async throws -> Bool {
+        if currentlyAllowed { return true }
+        let helper = try jobBundle(plistName: "xyz.arianet.CouchWhip.capture.plist", folder: "LaunchDaemons")
+        let config = NSWorkspace.OpenConfiguration()
+        config.createsNewApplicationInstance = true
+        config.activates = false
+        _ = try await NSWorkspace.shared.openApplication(at: helper, configuration: config)
+        presentInputMonitoringAuthorization()
+        var allowed = false
+        let deadline = ContinuousClock.now + .seconds(20)
+        while !allowed && ContinuousClock.now < deadline {
+            try await Task.sleep(for: .seconds(1))
+            allowed = try await checkRootWithRetry()
         }
+        return allowed
     }
 
     nonisolated private static let agentTransportError = "CouchWhip.PanelToServiceAgent"
@@ -330,8 +371,8 @@ final class ServiceSetup: ObservableObject {
             try Task.checkCancellation()
             message = "Restoring the ServiceAgent registration…"
             try await agent.unregister()
-            do { try agent.register() }
-            catch { if agent.status != .requiresApproval { throw error } }
+            try await register(agent)
+            if agent.status == .requiresApproval { presentLoginItemsAuthorization() }
             try await waitForApproval()
             let _: Bool = try await agentRequest(timeout: 8) { _, done in done(true) }
         }

@@ -25,7 +25,7 @@ struct CouchWhipApp: App {
                 }
                 Menu("Background Services") {
                     Button("Register & Enable Both…") { setup.enable() }
-                        .disabled(setup.working || hal.working || setup.verified)
+                        .disabled(setup.working || hal.working || setup.servicesReady)
                     Button("Unregister Both") { Task { await setup.unregister() } }
                         .disabled(setup.working || hal.working || !setup.installed)
                     Divider()

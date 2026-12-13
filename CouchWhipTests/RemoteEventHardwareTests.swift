@@ -104,8 +104,8 @@ final class RemoteEventHardwareTests: XCTestCase {
             throw error
         }
         do {
-            prompt("正在启动服务。如果 macOS 弹出登录项或输入监控授权，请按系统提示操作。")
-            setup.enable(capture: true)
+            prompt("正在注册后台服务。如果系统通知要求允许登录项，请从通知打开系统设置。")
+            setup.enable()
             var lastMessage = ""
             try await wait("service setup") {
                 if lastMessage != setup.message {
@@ -113,9 +113,11 @@ final class RemoteEventHardwareTests: XCTestCase {
                     print("RC003-SETUP " + lastMessage)
                     fflush(stdout)
                 }
-                return !setup.working
+                return !setup.working && setup.servicesReady
             }
-            guard setup.verified && setup.message == "RC003 is captured." else { throw failure(setup.message) }
+            prompt("正在检查输入监控。如果出现授权，请允许 ServiceDaemon。")
+            try await setup.beginExclusiveCapture()
+            guard setup.message == "RC003 is captured." else { throw failure(setup.message) }
             first.start()
             try await wait("initial signed subscription", seconds: 15) { first.state.devices.values.first?.descriptor != nil }
             prompt("① 请按住语音键，看到松手提示后再松开。")
