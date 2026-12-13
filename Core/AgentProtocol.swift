@@ -3,7 +3,7 @@ import Foundation
 public enum AgentEndpoint {
     public static let plistName = "xyz.arianet.CouchWhip.service.plist"
     public static let machServiceName = "9SC32G83UR.xyz.arianet.couchwhip.service"
-    public static let protocolVersion = 7
+    public static let protocolVersion = 8
 
     public static let appRequirement = requirement(identifier: "xyz.arianet.CouchWhip")
     public static let agentRequirement = requirement(identifier: "xyz.arianet.CouchWhip.Service")
@@ -28,6 +28,8 @@ public protocol CouchWhipAgentProtocol {
     func unloadAdapter(identity: String, reply: @escaping () -> Void)
     func enrollExternalAdapter(id: String, reply: @escaping (String?, String?, String?) -> Void)
     func revokeExternalAdapter(id: String, reply: @escaping (String?) -> Void)
+    /// Deletes pairing credentials the agent wrote in its own container. The socket directory is removed by the panel after bootout.
+    func discardServiceFiles(reply: @escaping (String?) -> Void)
     func adapterStatus(reply: @escaping (Data?) -> Void)
     func mapAdapterAction(device: String, button: String, adapter: String?, action: String?, reply: @escaping (String?) -> Void)
     func status(reply: @escaping (Int, Int32) -> Void)

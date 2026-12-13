@@ -62,6 +62,22 @@ final class BackgroundAuthorizationTests: XCTestCase {
         XCTAssertFalse(ServiceSetup.daemonIsUnreachable(unrelated))
     }
 
+    func testUnregisterRemovesAdapterSocketAndLeavesImportedDrivers() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("cw-unreg-\(UUID().uuidString)", isDirectory: true)
+        let socket = root.appendingPathComponent("cw/v1")
+        let driver = root.appendingPathComponent("Model Drivers/xyz.arianet.CouchWhip.Service.RC003Remote.bundle/Contents/Info.plist")
+        try FileManager.default.createDirectory(at: socket.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data().write(to: socket)
+        try FileManager.default.createDirectory(at: driver.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data("keep".utf8).write(to: driver)
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        try ServiceSetup.removeAdapterSocket(in: root)
+
+        XCTAssertFalse(FileManager.default.fileExists(atPath: root.appendingPathComponent("cw").path))
+        XCTAssertEqual(try String(contentsOf: driver, encoding: .utf8), "keep")
+    }
+
     func testDismissingOnePromptDoesNotRequestTheOther() {
         let setup = ServiceSetup()
         var opened: [URL] = []

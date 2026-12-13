@@ -266,11 +266,49 @@ final class ServiceSetup: ObservableObject {
         defer { working = false; refresh() }
         UserDefaults.standard.removeObject(forKey: pendingKey)
         var failures: [String] = []
+        // The root daemon and the agent container are unreachable once the jobs are gone.
+        if daemon.status == .enabled {
+            do { try await HALManagement.uninstallInstalledDriver() }
+            catch { failures.append(error.localizedDescription) }
+        }
+        if agent.status == .enabled {
+            do {
+                let problem: String? = try await agentRequest(timeout: 8, minimumVersion: 8) { proxy, done in
+                    proxy.discardServiceFiles { done($0) }
+                }
+                if let problem { failures.append(problem) }
+            } catch let error as NSError where error.domain == Self.agentTransportError || error.localizedDescription.contains("incompatible protocol") {
+                // An agent that is already gone, or older than the file-removal call, is still unregistered below.
+            } catch { failures.append(error.localizedDescription) }
+        }
         for job in [agent, daemon] where [.enabled, .requiresApproval].contains(job.status) {
             do { try await job.unregister() } catch { failures.append(error.localizedDescription) }
         }
+        do { try Self.removeAdapterSocketAfterBootout() }
+        catch { failures.append(error.localizedDescription) }
         permissionPrompt = nil
         message = failures.joined(separator: "\n")
+    }
+
+    /// The agent creates this directory in the shared app group. Imported drivers live in the sibling `Model Drivers` directory and stay.
+    static func removeAdapterSocket(in group: URL) throws {
+        let root = group.standardizedFileURL.resolvingSymlinksInPath()
+        let socket = root.appendingPathComponent("cw", isDirectory: true).standardizedFileURL.resolvingSymlinksInPath()
+        guard socket.deletingLastPathComponent().path == root.path, socket.lastPathComponent == "cw" else {
+            throw NSError(domain: "CouchWhip.Setup", code: 1, userInfo: [
+                NSLocalizedDescriptionKey: "Refusing to remove \(socket.path)."
+            ])
+        }
+        var directory = ObjCBool(false)
+        guard FileManager.default.fileExists(atPath: socket.path, isDirectory: &directory), directory.boolValue else { return }
+        try FileManager.default.removeItem(at: socket)
+    }
+
+    private static func removeAdapterSocketAfterBootout() throws {
+        guard let group = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: "9SC32G83UR.xyz.arianet.couchwhip") else {
+            return
+        }
+        try removeAdapterSocket(in: group)
     }
 
     private func acquireAndConfirm() async throws {

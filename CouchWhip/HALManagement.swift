@@ -51,7 +51,7 @@ final class HALManagement: ObservableObject {
         Task {
             defer { working = false }
             do {
-                try await send(install)
+                if install { try await send() } else { try await Self.uninstallInstalledDriver() }
                 refresh()
                 message = install ? "Audio driver installed." : "Audio driver uninstalled."
                 if install && wasInstalled {
@@ -64,35 +64,42 @@ final class HALManagement: ObservableObject {
         }
     }
 
-    private func send(_ install: Bool) async throws {
+    /// ServiceDaemon owns `/Library/Audio/Plug-Ins/HAL/CouchWhipAudio.driver` and its staging directory. Only that process can delete them.
+    static func uninstallInstalledDriver() async throws {
+        try await perform(timeout: 8) { proxy, finish in proxy.uninstallDriver(reply: finish) }
+    }
+
+    private func send() async throws {
         let driver = Bundle.main.bundleURL.appending(path: Self.driverPath)
-        let contents = install ? try HALDriverContents.read(from: driver) : nil
+        let contents = try HALDriverContents.read(from: driver)
+        try await Self.perform { proxy, finish in proxy.installDriver(contents, reply: finish) }
+    }
+
+    private static func perform(timeout: TimeInterval = 20, _ send: @escaping (HALControl, @escaping (String?) -> Void) -> Void) async throws {
         let connection = NSXPCConnection(machServiceName: HALEndpoint.mach, options: .privileged)
         connection.setCodeSigningRequirement(HALEndpoint.daemonRequirement)
         connection.remoteObjectInterface = NSXPCInterface(with: HALControl.self)
         let (reply, callback) = AsyncThrowingStream<Void, Error>.makeStream(bufferingPolicy: .bufferingOldest(1))
-        let disconnected = Self.error("Could not reach the CouchWhip audio driver service. Check its registration in Login Items.")
+        let disconnected = error("Could not reach the CouchWhip audio driver service. Check its registration in Login Items.")
         connection.interruptionHandler = { callback.finish(throwing: disconnected) }
         connection.invalidationHandler = { callback.finish(throwing: disconnected) }
-        let timeout = DispatchWorkItem {
-            callback.finish(throwing: Self.error("The audio driver service took too long to respond. Check the installed driver status."))
+        let deadline = DispatchWorkItem {
+            callback.finish(throwing: error("The audio driver service took too long to respond. Check the installed driver status."))
         }
-        DispatchQueue.global().asyncAfter(deadline: .now() + 20, execute: timeout)
+        DispatchQueue.global().asyncAfter(deadline: .now() + timeout, execute: deadline)
         connection.resume()
-        defer { timeout.cancel(); connection.invalidate() }
+        defer { deadline.cancel(); connection.invalidate() }
         guard let proxy = connection.remoteObjectProxyWithErrorHandler({ callback.finish(throwing: $0) }) as? HALControl else {
             throw disconnected
         }
-        let finish: (String?) -> Void = { problem in
+        send(proxy) { problem in
             if let problem {
-                callback.finish(throwing: Self.error(problem))
+                callback.finish(throwing: error(problem))
                 return
             }
             callback.yield(())
             callback.finish()
         }
-        if let contents { proxy.installDriver(contents, reply: finish) }
-        else { proxy.uninstallDriver(reply: finish) }
         for try await _ in reply { return }
         throw CancellationError()
     }

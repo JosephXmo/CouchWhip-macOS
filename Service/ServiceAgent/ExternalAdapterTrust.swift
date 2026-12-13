@@ -73,4 +73,10 @@ struct AdapterCredentials {
         try handle.close()
         guard rename(temporary, file.path) == 0 else { throw ExternalAdapterListener.posixError() }
     }
+
+    func remove() throws {
+        if FileManager.default.fileExists(atPath: directory.path) {
+            try FileManager.default.removeItem(at: directory)
+        }
+    }
 }

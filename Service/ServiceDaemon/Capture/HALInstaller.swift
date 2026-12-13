@@ -65,11 +65,16 @@ struct HALDriverFiles {
         let existing = try requireSafeDirectory(destination, optional: true)
         if existing { try HALDriverContents.checkSignature(destination) }
         guard let contents else {
-            guard existing else { return }
-            let staging = try makeStagingDirectory()
-            defer { discardStagingDirectory(staging) }
-            // Removing the name atomically stops discovery of a half-deleted bundle.
-            try files.moveItem(at: destination, to: staging.appending(path: HALDriverContents.bundleName))
+            if existing {
+                let staging = try makeStagingDirectory()
+                defer { discardStagingDirectory(staging) }
+                // Removing the name atomically stops discovery of a half-deleted bundle.
+                try files.moveItem(at: destination, to: staging.appending(path: HALDriverContents.bundleName))
+            }
+            let stagingParent = directory.appending(path: ".CouchWhipAudio.staging", directoryHint: .isDirectory)
+            if try requireSafeDirectory(stagingParent, optional: true) {
+                try files.removeItem(at: stagingParent)
+            }
             return
         }
 

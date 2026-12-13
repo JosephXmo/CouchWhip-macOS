@@ -16,6 +16,7 @@ final class ServiceAgent: NSObject, CouchWhipAgentProtocol {
     func unloadAdapter(identity: String, reply: @escaping () -> Void) { adapters.unload(identity, reply: reply) }
     func enrollExternalAdapter(id: String, reply: @escaping (String?, String?, String?) -> Void) { adapters.enroll(id, reply: reply) }
     func revokeExternalAdapter(id: String, reply: @escaping (String?) -> Void) { adapters.revoke(id, reply: reply) }
+    func discardServiceFiles(reply: @escaping (String?) -> Void) { adapters.discardServiceFiles(reply: reply) }
     func adapterStatus(reply: @escaping (Data?) -> Void) { adapters.status(reply) }
     func mapAdapterAction(device: String, button: String, adapter: String?, action: String?, reply: @escaping (String?) -> Void) {
         adapters.map(device: device, button: button, adapter: adapter, action: action, reply: reply)

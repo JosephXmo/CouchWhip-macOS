@@ -129,6 +129,20 @@ final class AdapterHost: @unchecked Sendable {
         }
     }
 
+    func discardServiceFiles(reply: @escaping (String?) -> Void) {
+        queue.async {
+            do {
+                try self.credentialStore.remove()
+                self.credentials = [:]
+                for key in self.defaults.dictionaryRepresentation().keys where key.hasPrefix("CW.adapter.") {
+                    self.defaults.removeObject(forKey: key)
+                }
+                self.bindings = [:]
+                reply(nil)
+            } catch { reply(error.localizedDescription) }
+        }
+    }
+
     func revoke(_ id: String, reply: @escaping (String?) -> Void) {
         queue.async {
             guard let oldKey = self.credentials[id] else { reply("Unknown enrollment"); return }
