@@ -11,7 +11,7 @@
     ],
   },
   "files": [
-    { "path": "Service/ServiceDaemon/Capture/xyz.arianet.CouchWhip.capture.v2.plist", "target-membership": [ "CouchWhip/copy/Embed Capture Job" ] },
+    { "path": "Service/ServiceDaemon/Capture/xyz.arianet.CouchWhip.capture.plist", "target-membership": [ "CouchWhip/copy/Embed Capture Job" ] },
     { "kind": "folder", "path": "Core", "target-membership": [ "Core" ] },
     { "kind": "folder", "path": "CouchWhipAudio", "target-membership": [ "CouchWhipAudio" ] },
     {
