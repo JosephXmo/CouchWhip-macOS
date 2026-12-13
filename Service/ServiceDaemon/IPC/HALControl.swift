@@ -82,8 +82,8 @@ struct HALDriverContents: Codable {
 }
 
 enum DriverQuarantine {
-    /// App Sandbox stamps this on every file ServiceDaemon creates outside its container.
-    /// coreaudiod then refuses the plugin: "library load disallowed by system policy".
+    /// A sandboxed ServiceDaemon stamps this on the installed driver and is not allowed to remove it.
+    /// The daemon is unsandboxed so a new install is not stamped; this still clears a stamp left behind.
     static func clear(_ root: URL) throws {
         let name = "com.apple.quarantine"
         var paths = [root.path]
