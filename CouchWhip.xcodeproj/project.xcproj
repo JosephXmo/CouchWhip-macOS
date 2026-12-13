@@ -11,7 +11,7 @@
     ],
   },
   "files": [
-    { "path": "Service/ServiceDaemon/Capture/xyz.arianet.CouchWhip.capture.plist", "target-membership": [ "CouchWhip/copy/Embed Capture Job" ] },
+    { "path": "Service/ServiceDaemon/Capture/xyz.arianet.CouchWhip.capture.v2.plist", "target-membership": [ "CouchWhip/copy/Embed Capture Job" ] },
     { "kind": "folder", "path": "Core", "target-membership": [ "Core" ] },
     { "kind": "folder", "path": "CouchWhipAudio", "target-membership": [ "CouchWhipAudio" ] },
     {
@@ -130,8 +130,8 @@
       ],
       "build-settings": {
         "APPLICATION_EXTENSION_API_ONLY": "YES",
-        "CODE_SIGN_STYLE": "Automatic",
         "BUILD_LIBRARY_FOR_DISTRIBUTION": "YES",
+        "CODE_SIGN_STYLE": "Automatic",
         "DEFINES_MODULE": "YES",
         "DYLIB_INSTALL_NAME_BASE": "@rpath",
         "GENERATE_INFOPLIST_FILE": "YES",

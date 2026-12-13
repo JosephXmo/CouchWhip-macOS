@@ -8,7 +8,7 @@ final class HALManagement: ObservableObject {
     private static let installedPath = "/Library/Audio/Plug-Ins/HAL/CouchWhipAudio.driver"
     private static let driverPath = "Contents/PlugIns/CouchWhipAudio.driver"
     nonisolated private static let uids = ["xyz.arianet.CouchWhip.Microphone", "xyz.arianet.CouchWhip.SelectedVoice"]
-    private let daemon = SMAppService.daemon(plistName: "xyz.arianet.CouchWhip.capture.plist")
+    private let daemon = SMAppService.daemon(plistName: CaptureEndpoint.plistName)
 
     @Published private(set) var isInstalled = false
     @Published private(set) var working = false

@@ -38,7 +38,7 @@ final class ServiceSetup: ObservableObject {
     }
 
     let agent = AgentRegistration.service
-    let daemon = SMAppService.daemon(plistName: "xyz.arianet.CouchWhip.capture.plist")
+    let daemon = SMAppService.daemon(plistName: CaptureEndpoint.plistName)
     @Published private(set) var message = ""
     @Published private(set) var working = false
     @Published private(set) var permissionPrompt: PermissionPrompt?
@@ -95,7 +95,7 @@ final class ServiceSetup: ObservableObject {
             let job = service == .agent ? agent : daemon
             do {
                 if register {
-                    let plist = service == .agent ? AgentEndpoint.plistName : "xyz.arianet.CouchWhip.capture.plist"
+                    let plist = service == .agent ? AgentEndpoint.plistName : CaptureEndpoint.plistName
                     let folder = service == .agent ? "LaunchAgents" : "LaunchDaemons"
                     let bundle = try jobBundle(plistName: plist, folder: folder)
                     _ = LSRegisterURL(bundle as CFURL, true)
@@ -306,7 +306,7 @@ final class ServiceSetup: ObservableObject {
 
     private func registerBackgroundServices() async throws {
         let host = try jobBundle(plistName: AgentEndpoint.plistName, folder: "LaunchAgents")
-        let helper = try jobBundle(plistName: "xyz.arianet.CouchWhip.capture.plist", folder: "LaunchDaemons")
+        let helper = try jobBundle(plistName: CaptureEndpoint.plistName, folder: "LaunchDaemons")
         _ = LSRegisterURL(helper as CFURL, true)
         _ = LSRegisterURL(host as CFURL, true)
         for job in [agent, daemon] {
@@ -323,8 +323,25 @@ final class ServiceSetup: ObservableObject {
             try await Task.sleep(for: .milliseconds(400))
             guard job.status != .enabled && job.status != .requiresApproval else { return }
             do { try job.register() }
-            catch { if job.status != .requiresApproval { throw error } }
+            catch {
+                if job.status == .requiresApproval { return }
+                throw Self.registrationFailure(error)
+            }
         }
+    }
+
+    /// SMAppService logs this as `Register error: 1`. It is EPERM, not a TCC denial.
+    static func registrationFailure(_ error: Error) -> NSError {
+        let ns = error as NSError
+        let denied = ns.domain == NSPOSIXErrorDomain && ns.code == Int(EPERM)
+            || ns.localizedDescription.localizedCaseInsensitiveContains("not permitted")
+        let text = denied
+            ? "SMAppService.register() returned Operation not permitted (error 1). macOS still has a ServiceDaemon record with an empty app path from the CouchWhip.app in the Trash, so that old job cannot be replaced."
+            : ns.localizedDescription
+        return NSError(domain: "CouchWhip.Setup", code: Int(EPERM), userInfo: [
+            NSLocalizedDescriptionKey: text,
+            NSUnderlyingErrorKey: ns
+        ])
     }
 
     /// Input Monitoring is checked only when capture needs it. Login Items approval is not a prerequisite for this prompt.
@@ -352,7 +369,7 @@ final class ServiceSetup: ObservableObject {
 
     private func finishInputMonitoringCheck(_ currentlyAllowed: Bool) async throws -> Bool {
         if currentlyAllowed { return true }
-        let helper = try jobBundle(plistName: "xyz.arianet.CouchWhip.capture.plist", folder: "LaunchDaemons")
+        let helper = try jobBundle(plistName: CaptureEndpoint.plistName, folder: "LaunchDaemons")
         let config = NSWorkspace.OpenConfiguration()
         config.createsNewApplicationInstance = true
         config.activates = false

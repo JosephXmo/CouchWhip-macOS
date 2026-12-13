@@ -7,7 +7,7 @@ import XCTest
 final class ExclusiveHardwareTests: XCTestCase {
     func testHelperRejectsPanelIdentity() throws {
         try XCTSkipUnless(ProcessInfo.processInfo.environment["CW_TEST_EXCLUSIVE_HARDWARE"] == "1")
-        let job = SMAppService.daemon(plistName: "xyz.arianet.CouchWhip.capture.plist")
+        let job = SMAppService.daemon(plistName: CaptureEndpoint.plistName)
         try XCTSkipUnless(job.status == .enabled)
         // The test host has the correct team and App identity. Only the Agent is allowed.
         let link = NSXPCConnection(machServiceName: CaptureEndpoint.mach, options: .privileged)

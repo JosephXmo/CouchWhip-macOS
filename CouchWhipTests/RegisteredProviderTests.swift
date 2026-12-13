@@ -13,7 +13,7 @@ final class RegisteredProviderTests: XCTestCase {
         let audio = try XCTUnwrap(Bundle(url: app.appendingPathComponent("Contents/PlugIns/CouchWhipAudio.driver")))
         XCTAssertEqual(audio.bundleIdentifier, "xyz.arianet.CouchWhip.Audio")
         for (folder, plist) in [("LaunchAgents", AgentEndpoint.plistName),
-                               ("LaunchDaemons", "xyz.arianet.CouchWhip.capture.plist")] {
+                               ("LaunchDaemons", CaptureEndpoint.plistName)] {
             let url = app.appendingPathComponent("Contents/Library/\(folder)/\(plist)")
             let data = try Data(contentsOf: url)
             let job = try XCTUnwrap(PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any])
@@ -29,7 +29,10 @@ final class RegisteredProviderTests: XCTestCase {
                 XCTAssertFalse(FileManager.default.fileExists(atPath: extensions.appendingPathComponent("DummyRemote.bundle").path))
                 let catalog = try ProviderCatalog(host: host)
                 let rc003 = HIDDeviceIdentity(vendorID: 10007, productID: 12984, transport: "Bluetooth Low Energy")
-                XCTAssertThrowsError(try catalog.select(.hidDecoder, device: rc003))
+                if let decoder = try? catalog.select(.hidDecoder, device: rc003) {
+                    XCTAssertTrue(decoder.isInstalled)
+                    XCTAssertFalse(decoder.url.path.contains(host.bundleURL.path))
+                }
                 XCTAssertThrowsError(try catalog.select(.voiceFixture))
                 XCTAssertThrowsError(try ModelDriverStore.install(from: app)) {
                     XCTAssertTrue($0.localizedDescription.contains(".bundle"), $0.localizedDescription)

@@ -33,6 +33,16 @@ final class BackgroundAuthorizationTests: XCTestCase {
         XCTAssertFalse(setup.message.contains("Login Items"))
     }
 
+    func testDaemonRegisterEPERMNamesTheCall() {
+        let denied = NSError(domain: NSPOSIXErrorDomain, code: Int(EPERM), userInfo: [
+            NSLocalizedDescriptionKey: "The operation couldn’t be completed. Operation not permitted"
+        ])
+        let wrapped = ServiceSetup.registrationFailure(denied)
+        XCTAssertTrue(wrapped.localizedDescription.contains("SMAppService.register()"))
+        XCTAssertTrue(wrapped.localizedDescription.contains("Operation not permitted"))
+        XCTAssertTrue(wrapped.localizedDescription.contains("Trash"))
+    }
+
     func testDaemonReplyTimeoutIsTreatedAsUnreachable() {
         let timeout = NSError(domain: "CouchWhip.ProviderHost", code: 1, userInfo: [
             NSLocalizedDescriptionKey: "The background service did not reply."
